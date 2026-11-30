@@ -498,6 +498,7 @@ const TRANSLATIONS = Object.freeze({
   "المقاس والنوع": "Size & Type",
   "رقم الرصاص الملاحي": "Shipping Seal Number",
   "اسم الباخرة": "Vessel Name",
+  "تكلفة فاتورة الفسح (ريال سعودي)": "Clearance Invoice Cost (SAR)",
   "تاريخ الفسح": "Clearance Date",
   "تم إصدار وثيقة لهذا البيان": "A document has already been issued for this declaration",
   "تحويل لإصدار وثيقة بيان": "Continue to Bayan Document",
@@ -2297,8 +2298,7 @@ function beginClearanceEdit(id) {
     containerNumber: clearance.containerNumber,
     size: clearance.size === "20 قدم" ? "FT_20" : "FT_40",
     type: clearance.type,
-    sealNumber: clearance.sealNumber || "",
-    vesselName: clearance.vesselName || "",
+    clearanceInvoiceCost: clearance.clearanceInvoiceCost || "",
     portName: clearance.port,
     status: clearance.status,
     clearedAt: clearance.clearedAt || ""
@@ -2528,8 +2528,7 @@ async function renderFasahResults(query) {
       <div class="result-details">
         <div class="detail-item"><small>رقم الحاوية</small><strong>${escapeHtml(item.containerNumber)}</strong></div>
         <div class="detail-item"><small>المقاس والنوع</small><strong>${escapeHtml(item.size)} · ${CONTAINER_TYPES[item.type] || "أخرى"}</strong></div>
-        <div class="detail-item"><small>رقم الرصاص الملاحي</small><strong>${escapeHtml(item.sealNumber || "—")}</strong></div>
-        <div class="detail-item"><small>اسم الباخرة</small><strong>${escapeHtml(item.vesselName || "—")}</strong></div>
+        <div class="detail-item"><small>تكلفة فاتورة الفسح (ريال سعودي)</small><strong>${escapeHtml(item.clearanceInvoiceCost ? formatCurrency(item.clearanceInvoiceCost) : "—")}</strong></div>
         <div class="detail-item"><small>الميناء</small><strong>${escapeHtml(item.port)}</strong></div>
         <div class="detail-item"><small>تاريخ الفسح</small><strong>${formatDate(item.clearedAt)}</strong></div>
       </div>

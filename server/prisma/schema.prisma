@@ -242,21 +242,22 @@ model Container {
 }
 
 model CustomsClearance {
-  id                 String                @id @default(cuid())
-  declarationNumber  String                @unique
-  status             ClearanceStatus       @default(PENDING)
-  source             ClearanceSource       @default(MANUAL)
-  clearedAt          DateTime?
-  vesselName         String?
-  shippingSealNumber String?
-  containerId        String
-  portId             String
-  createdAt          DateTime              @default(now())
-  updatedAt          DateTime              @updatedAt
-  container          Container             @relation(fields: [containerId], references: [id], onDelete: Restrict)
-  port               Port                  @relation(fields: [portId], references: [id], onDelete: Restrict)
-  trip               Trip?
-  attachments        OperationAttachment[]
+  id                   String                @id @default(cuid())
+  declarationNumber    String                @unique
+  status               ClearanceStatus       @default(PENDING)
+  source               ClearanceSource       @default(MANUAL)
+  clearedAt            DateTime?
+  clearanceInvoiceCost Decimal?            @db.Decimal(12, 2)
+  vesselName           String?
+  shippingSealNumber   String?
+  containerId          String
+  portId               String
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  container            Container             @relation(fields: [containerId], references: [id], onDelete: Restrict)
+  port                 Port                  @relation(fields: [portId], references: [id], onDelete: Restrict)
+  trip                 Trip?
+  attachments          OperationAttachment[]
 
   @@index([status, clearedAt])
   @@index([portId, createdAt])

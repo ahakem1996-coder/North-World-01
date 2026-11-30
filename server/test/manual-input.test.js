@@ -33,6 +33,29 @@ test("pending clearance records do not require official-proof confirmation", () 
   }).success, true);
 });
 
+test("manual clearance invoice cost is optional and accepts non-negative amounts with two decimals", () => {
+  assert.equal(manualClearanceSchema.safeParse({
+    ...clearanceInput,
+    clearanceConfirmed: true,
+    clearanceInvoiceCost: ""
+  }).success, true);
+  assert.equal(manualClearanceSchema.safeParse({
+    ...clearanceInput,
+    clearanceConfirmed: true,
+    clearanceInvoiceCost: "1250.75"
+  }).success, true);
+  assert.equal(manualClearanceSchema.safeParse({
+    ...clearanceInput,
+    clearanceConfirmed: true,
+    clearanceInvoiceCost: "-10"
+  }).success, false);
+  assert.equal(manualClearanceSchema.safeParse({
+    ...clearanceInput,
+    clearanceConfirmed: true,
+    clearanceInvoiceCost: "10.999"
+  }).success, false);
+});
+
 test("manual transport document number and date must be entered together", () => {
   assert.equal(manualDocumentReferenceSchema.safeParse({ manualDocumentNumber: "", manualDocumentDate: "" }).success, true);
   assert.equal(manualDocumentReferenceSchema.safeParse({

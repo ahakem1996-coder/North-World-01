@@ -247,6 +247,7 @@ function mapClearance(clearance) {
     containerNumber: clearance.container.containerNumber,
     size: clearance.container.size === "FT_20" ? "20 قدم" : "40 قدم",
     type: clearance.container.type,
+    clearanceInvoiceCost: clearance.clearanceInvoiceCost?.toString() || "",
     sealNumber: clearance.shippingSealNumber,
     vesselName: clearance.vesselName,
     port: clearance.port.name,
@@ -952,8 +953,7 @@ router.post("/clearances/manual", requireAdmin, async (req, res) => {
         clearedAt: parsed.data.clearedAt
           ? new Date(`${parsed.data.clearedAt}T00:00:00.000Z`)
           : null,
-        vesselName: parsed.data.vesselName || null,
-        shippingSealNumber: parsed.data.sealNumber || null,
+        clearanceInvoiceCost: parsed.data.clearanceInvoiceCost || null,
         containerId: container.id,
         portId: port.id,
         ...(attachments.length ? {
@@ -966,6 +966,7 @@ router.post("/clearances/manual", requireAdmin, async (req, res) => {
       declarationNumber: created.declarationNumber,
       containerNumber: container.containerNumber,
       status: created.status,
+      clearanceInvoiceCost: created.clearanceInvoiceCost?.toString() || null,
       attachmentCount: attachments.length
     });
     return created;
@@ -1066,8 +1067,7 @@ router.patch("/clearances/:id", requireAdmin, async (req, res) => {
         clearedAt: parsed.data.clearedAt
           ? new Date(`${parsed.data.clearedAt}T00:00:00.000Z`)
           : null,
-        vesselName: parsed.data.vesselName || null,
-        shippingSealNumber: parsed.data.sealNumber || null,
+        clearanceInvoiceCost: parsed.data.clearanceInvoiceCost || null,
         containerId: container.id,
         portId: port.id,
         ...(attachments.length ? { attachments: { create: attachments } } : {})
@@ -1088,6 +1088,7 @@ router.patch("/clearances/:id", requireAdmin, async (req, res) => {
       declarationNumber: updated.declarationNumber,
       containerNumber: container.containerNumber,
       status: updated.status,
+      clearanceInvoiceCost: updated.clearanceInvoiceCost?.toString() || null,
       attachmentCount: attachments.length
     });
     return updated;
@@ -2537,8 +2538,7 @@ router.get("/clearances.xlsx", requireAdmin, async (req, res) => {
     { header: "رقم الحاوية", key: "containerNumber", width: 20 },
     { header: "المقاس", key: "size", width: 14 },
     { header: "نوع الحاوية", key: "type", width: 20 },
-    { header: "رقم الرصاص الملاحي", key: "sealNumber", width: 22 },
-    { header: "اسم الباخرة", key: "vesselName", width: 26 },
+    { header: "تكلفة فاتورة الفسح (ريال سعودي)", key: "clearanceInvoiceCost", width: 30 },
     { header: "الميناء", key: "port", width: 24 },
     { header: "مدينة الميناء", key: "portCity", width: 20 },
     { header: "حالة الفسح", key: "status", width: 18 },
@@ -2546,11 +2546,12 @@ router.get("/clearances.xlsx", requireAdmin, async (req, res) => {
     { header: "عدد المرفقات", key: "attachmentCount", width: 16 }
   ];
   sheet.views = [{ rightToLeft: true, state: "frozen", ySplit: 1 }];
-  sheet.autoFilter = { from: "A1", to: "M1" };
+  sheet.autoFilter = { from: "A1", to: "L1" };
   sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
   sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF17324D" } };
   sheet.getColumn(1).numFmt = "yyyy-mm-dd hh:mm";
   sheet.getColumn(2).numFmt = "yyyy-mm-dd";
+  sheet.getColumn(7).numFmt = '#,##0.00 "ر.س"';
   const clearanceStatuses = {
     CLEARED: "مفسوح",
     PENDING: "قيد الإجراء",
@@ -2577,8 +2578,9 @@ router.get("/clearances.xlsx", requireAdmin, async (req, res) => {
       containerNumber: clearance.container.containerNumber,
       size: clearance.container.size === "FT_20" ? "20 قدم" : "40 قدم",
       type: containerTypes[clearance.container.type] || "أخرى",
-      sealNumber: clearance.shippingSealNumber || "",
-      vesselName: clearance.vesselName || "",
+      clearanceInvoiceCost: clearance.clearanceInvoiceCost === null
+        ? ""
+        : Number(clearance.clearanceInvoiceCost),
       port: clearance.port.name,
       portCity: clearance.port.city,
       status: clearanceStatuses[clearance.status] || clearance.status,

@@ -20,8 +20,11 @@ export const manualClearanceSchema = z.object({
   containerNumber: z.string().trim().min(4).max(32).transform(value => value.toUpperCase()),
   size: z.enum(["FT_20", "FT_40"]),
   type: z.enum(["DRY", "REFRIGERATED", "OPEN_TOP", "FLAT_RACK", "TANK", "OTHER"]),
-  sealNumber: z.string().trim().max(64).optional().default(""),
-  vesselName: z.string().trim().max(120).optional().default(""),
+  clearanceInvoiceCost: z.string().trim()
+    .regex(/^\d{1,10}(?:\.\d{1,2})?$/)
+    .optional()
+    .or(z.literal(""))
+    .default(""),
   portName: z.string().trim().min(1).max(120),
   portCity: z.string().trim().min(1).max(120),
   status: z.enum(["PENDING", "CLEARED", "ON_HOLD", "REJECTED"]),
