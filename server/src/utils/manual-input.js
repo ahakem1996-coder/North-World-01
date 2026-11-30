@@ -15,6 +15,21 @@ export const manualDocumentReferenceSchema = z.object(manualDocumentReferenceFie
     message: "manual_document_date_must_match_number"
   });
 
+export const manualInvoiceLineItemSchema = z.object({
+  description: z.string().trim().min(1).max(240),
+  amount: z.string().trim()
+    .regex(/^\d{1,10}(?:\.\d{1,2})?$/)
+    .refine(value => Number(value) > 0)
+});
+
+export const manualInvoiceSchema = z.object({
+  customerName: z.string().trim().min(1).max(160),
+  items: z.array(manualInvoiceLineItemSchema).min(1).max(500),
+  taxRate: z.number().min(0).max(100).default(15),
+  notes: z.string().trim().max(500).optional().default(""),
+  customInvoiceNumber: z.string().trim().max(60).optional().default("")
+});
+
 export const manualClearanceSchema = z.object({
   declarationNumber: z.string().trim().min(1).max(64),
   containerNumber: z.string().trim().min(4).max(32).transform(value => value.toUpperCase()),

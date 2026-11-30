@@ -23,6 +23,27 @@ const TRANSLATIONS = Object.freeze({
   "الفواتير وحسابات الشركات": "Invoices & Company Accounts",
   "إنشاء فاتورة جديدة": "Create New Invoice",
   "إصدار فاتورة جديدة": "Issue New Invoice",
+  "فاتورة يدوية من Excel": "Manual Invoice from Excel",
+  "إصدار فاتورة يدوية من Excel": "Issue Manual Invoice from Excel",
+  "اختر الشركة وأدخل بيانات ملف العمليات": "Select the company and upload the operations file",
+  "عمليات الفاتورة من Excel": "Invoice Operations from Excel",
+  "ارفع ملفاً يحتوي وصف العملية والمبلغ قبل الضريبة لكل عملية.": "Upload a file with each operation description and its amount before VAT.",
+  "تنزيل نموذج العمليات والمبالغ": "Download Operations & Amounts Template",
+  "ملف Excel للعمليات (.xlsx)": "Operations Excel File (.xlsx)",
+  "استخدم ورقة Excel الأولى، وبحد أقصى 500 عملية و3 MB.": "Use the first Excel worksheet, up to 500 operations and 3 MB.",
+  "ارفع ملف Excel لمعاينة العمليات": "Upload an Excel file to preview operations",
+  "عملية": "Operation",
+  "المبلغ قبل الضريبة (ريال)": "Amount before VAT (SAR)",
+  "عملية جاهزة للفوترة.": "operation(s) ready for invoicing.",
+  "جارٍ معاينة العمليات...": "Previewing operations...",
+  "أدخل نسبة ضريبة من 0 إلى 100.": "Enter a tax rate from 0 to 100.",
+  "ارفع ملف Excel صحيحاً قبل إصدار الفاتورة.": "Upload a valid Excel file before issuing the invoice.",
+  "إصدار الفاتورة اليدوية": "Issue Manual Invoice",
+  "إصدار الفاتورة الضريبية الآن": "Issue Tax Invoice Now",
+  "ضريبة القيمة المضافة:": "VAT:",
+  "الضريبة": "VAT",
+  "عدد الرحلات / العمليات": "Trips / Operations",
+  "تم إصدار الفاتورة اليدوية بنجاح.": "Manual invoice issued successfully.",
   "لا توجد شركات مسجلة": "No companies are registered",
   "رحلة نقل داخلي جديدة": "New Domestic Trip",
   "بيانات الرحلة والنقل الداخلي": "Domestic Trip Details",
@@ -994,6 +1015,8 @@ let state = {
 };
 let editingTariffId = null;
 let currentPrintableInvoiceId = null;
+let invoiceWizardMode = "trips";
+let manualInvoiceItems = [];
 let latestFasahPdfExtraction = null;
 let toastTimer;
 let currentAccount = null;
@@ -1726,6 +1749,8 @@ const API_ERRORS = {
   record_not_found: "السجل المطلوب غير موجود.",
   invalid_trip_expense: "تحقق من مبلغ ونوع المصروف والرحلة.",
   invalid_domestic_trip_input: "تحقق من بيانات رحلة النقل الداخلي.",
+  invalid_manual_invoice_input: "تحقق من بيانات الفاتورة اليدوية.",
+  invoice_amount_too_large: "إجمالي الفاتورة يتجاوز الحد المسموح به.",
   domestic_trip_unavailable: "لا يمكن تعديل أو حذف الرحلة بعد بدء تنفيذها أو إصدار فاتورة أو تسجيل مصروفات.",
   expense_trip_unavailable: "لا يمكن إضافة تكلفة لهذه الرحلة.",
   driver_only: "هذه الخدمة متاحة لحسابات السائقين فقط.",
@@ -4683,7 +4708,8 @@ function renderInvoices(query = "") {
     return (
       (inv.invoiceNumber || "").toLowerCase().includes(q) ||
       (inv.customerName || "").toLowerCase().includes(q) ||
-      (inv.notes || "").toLowerCase().includes(q)
+      (inv.notes || "").toLowerCase().includes(q) ||
+      (inv.lineItems || []).some(item => (item.description || "").toLowerCase().includes(q))
     );
   });
 
@@ -4718,7 +4744,7 @@ function renderInvoices(query = "") {
         <td><strong>${escapeHtml(inv.invoiceNumber)}</strong></td>
         <td>${escapeHtml(inv.customerName)}</td>
         <td>${formatDate(inv.issueDate)}</td>
-        <td><span class="record-count">${inv.tripCount}</span></td>
+        <td><span class="record-count">${inv.tripCount || inv.lineItemCount || 0}</span></td>
         <td>${Number(inv.subtotal).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</td>
         <td>${Number(inv.taxAmount).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</td>
         <td><strong style="color: #059669;">${Number(inv.totalAmount).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</strong></td>
@@ -4727,6 +4753,34 @@ function renderInvoices(query = "") {
       </tr>
     `;
   }).join("");
+}
+
+function openInvoiceWizard(mode) {
+  const wizard = $("#invoice-wizard-wrap");
+  if (!wizard) return;
+  if (!wizard.classList.contains("hidden") && invoiceWizardMode === mode) {
+    wizard.classList.add("hidden");
+    return;
+  }
+
+  invoiceWizardMode = mode;
+  wizard.classList.remove("hidden");
+  $("#invoice-trips-mode").classList.toggle("hidden", mode !== "trips");
+  $("#invoice-manual-mode").classList.toggle("hidden", mode !== "manual");
+  $("#invoice-wizard-title").textContent = translateText(
+    mode === "manual" ? "إصدار فاتورة يدوية من Excel" : "إصدار فاتورة ضريبية لشركة"
+  );
+  $("#invoice-wizard-description").textContent = translateText(
+    mode === "manual"
+      ? "اختر الشركة وأدخل بيانات ملف العمليات"
+      : "اختر الشركة وحدد الرحلات المكتملة لإدراجها في الفاتورة"
+  );
+  $("#generate-invoice-button").textContent = translateText(
+    mode === "manual" ? "إصدار الفاتورة اليدوية" : "إصدار الفاتورة الضريبية الآن"
+  );
+  populateInvoiceWizardCustomers();
+  if (mode === "trips") renderUnbilledTripsForCustomer($("#invoice-wizard-customer").value);
+  calculateInvoiceWizardTotals();
 }
 
 function populateInvoiceWizardCustomers() {
@@ -4806,22 +4860,87 @@ function renderUnbilledTripsForCustomer(customerName) {
 }
 
 function calculateInvoiceWizardTotals() {
-  const checkboxes = $$(".trip-invoice-check:checked", $("#invoice-unbilled-rows"));
-  let subtotal = 0;
-  checkboxes.forEach(cb => {
-    subtotal += Number(cb.dataset.rate || 0);
-  });
-
-  const taxRate = Number($("#invoice-wizard-tax-rate")?.value || 15);
-  const taxAmount = Number(((subtotal * taxRate) / 100).toFixed(2));
-  const total = Number((subtotal + taxAmount).toFixed(2));
+  const checkedTrips = $$(".trip-invoice-check:checked", $("#invoice-unbilled-rows"));
+  const itemCount = invoiceWizardMode === "manual" ? manualInvoiceItems.length : checkedTrips.length;
+  const subtotalCents = invoiceWizardMode === "manual"
+    ? manualInvoiceItems.reduce((sum, item) => sum + Math.round(Number(item.amount) * 100), 0)
+    : checkedTrips.reduce((sum, checkbox) => sum + Math.round(Number(checkbox.dataset.rate || 0) * 100), 0);
+  const subtotal = subtotalCents / 100;
+  const taxRateValue = $("#invoice-wizard-tax-rate")?.value.trim();
+  const taxRate = taxRateValue === "" ? 15 : Number(taxRateValue);
+  const validTaxRate = Number.isFinite(taxRate) && taxRate >= 0 && taxRate <= 100;
+  const taxAmountCents = invoiceWizardMode === "manual"
+    ? manualInvoiceItems.reduce((sum, item) =>
+      sum + Math.round(Math.round(Number(item.amount) * 100) * taxRate / 100), 0)
+    : Math.round(subtotalCents * taxRate / 100);
+  const taxAmount = taxAmountCents / 100;
+  const total = (subtotalCents + taxAmountCents) / 100;
 
   if ($("#invoice-calc-subtotal")) $("#invoice-calc-subtotal").textContent = `${subtotal.toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س`;
   if ($("#invoice-calc-tax")) $("#invoice-calc-tax").textContent = `${taxAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س (${taxRate}%)`;
   if ($("#invoice-calc-total")) $("#invoice-calc-total").textContent = `${total.toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س`;
 
   if ($("#generate-invoice-button")) {
-    $("#generate-invoice-button").disabled = (checkboxes.length === 0);
+    $("#generate-invoice-button").disabled = itemCount === 0 ||
+      !$("#invoice-wizard-customer").value ||
+      !validTaxRate ||
+      total > 9999999999.99;
+  }
+}
+
+function renderManualInvoiceItems() {
+  const tbody = $("#manual-invoice-rows");
+  if (!tbody) return;
+  if (!manualInvoiceItems.length) {
+    tbody.innerHTML = `<tr><td colspan="3" class="empty-cell">${translateText("ارفع ملف Excel لمعاينة العمليات")}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = manualInvoiceItems.map((item, index) => `
+    <tr>
+      <td>${index + 1}</td>
+      <td>${escapeHtml(item.description)}</td>
+      <td>${Number(item.amount).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</td>
+    </tr>
+  `).join("");
+}
+
+async function previewManualInvoiceFile(event) {
+  const input = event.currentTarget;
+  const file = input.files?.[0];
+  if (!file) return;
+  manualInvoiceItems = [];
+  renderManualInvoiceItems();
+  calculateInvoiceWizardTotals();
+  const status = $("#manual-invoice-file-status");
+  if (!file.name.toLowerCase().endsWith(".xlsx")) {
+    input.value = "";
+    status.textContent = translateText("اختر ملف Excel بصيغة .xlsx.");
+    return showToast("اختر ملف Excel بصيغة .xlsx.", true);
+  }
+  if (file.size > 3 * 1024 * 1024) {
+    input.value = "";
+    status.textContent = translateText("حجم ملف Excel يجب ألا يتجاوز 3 MB.");
+    return showToast("حجم ملف Excel يجب ألا يتجاوز 3 MB.", true);
+  }
+
+  input.disabled = true;
+  status.textContent = translateText("جارٍ معاينة العمليات...");
+  try {
+    const data = await readFileAsBase64(file);
+    const result = await apiRequest("/api/invoices/manual/preview", {
+      method: "POST",
+      body: { fileName: file.name, data }
+    });
+    manualInvoiceItems = result.items;
+    renderManualInvoiceItems();
+    status.textContent = `${manualInvoiceItems.length} ${translateText("عملية جاهزة للفوترة.")}`;
+    calculateInvoiceWizardTotals();
+  } catch (error) {
+    input.value = "";
+    status.textContent = error.message;
+    showToast(error.message, true);
+  } finally {
+    input.disabled = false;
   }
 }
 
@@ -4857,6 +4976,49 @@ async function handleGenerateInvoice() {
   }
 }
 
+async function handleGenerateManualInvoice() {
+  const customerName = $("#invoice-wizard-customer")?.value;
+  if (!customerName) return showToast("اختر الشركة أولاً.", true);
+  if (!manualInvoiceItems.length) return showToast("ارفع ملف Excel صحيحاً قبل إصدار الفاتورة.", true);
+
+  const taxRateValue = $("#invoice-wizard-tax-rate").value.trim();
+  const taxRate = taxRateValue === "" ? 15 : Number(taxRateValue);
+  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
+    return showToast("أدخل نسبة ضريبة من 0 إلى 100.", true);
+  }
+  const notes = $("#invoice-wizard-notes").value.trim();
+  const customInvoiceNumber = $("#invoice-wizard-number").value.trim() || undefined;
+
+  try {
+    const created = await apiRequest("/api/invoices/manual", {
+      method: "POST",
+      body: {
+        customerName,
+        items: manualInvoiceItems,
+        taxRate,
+        notes,
+        customInvoiceNumber
+      }
+    });
+    $("#invoice-wizard-wrap").classList.add("hidden");
+    $("#manual-invoice-file").value = "";
+    $("#manual-invoice-file-status").textContent = translateText("استخدم ورقة Excel الأولى، وبحد أقصى 500 عملية و3 MB.");
+    manualInvoiceItems = [];
+    renderManualInvoiceItems();
+    await refreshServerState();
+    showToast("تم إصدار الفاتورة اليدوية بنجاح.");
+    openPrintableInvoice(created.id);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+function handleGenerateSelectedInvoice() {
+  return invoiceWizardMode === "manual"
+    ? handleGenerateManualInvoice()
+    : handleGenerateInvoice();
+}
+
 function openPrintableInvoice(invoiceId) {
   const inv = (state.invoices || []).find(i => i.id === invoiceId);
   if (!inv) return showToast("تعذر العثور على الفاتورة.", true);
@@ -4866,8 +5028,9 @@ function openPrintableInvoice(invoiceId) {
   if (!printArea) return;
 
   const trips = inv.trips || [];
+  const lineItems = inv.lineItems || [];
   const taxRate = Number(inv.taxRate || 15);
-  const rowsHtml = trips.map((trip, idx) => {
+  const tripRowsHtml = trips.map((trip, idx) => {
     const tripTypeLabel = trip.tripType === "DOMESTIC" ? "نقل داخلي" : "نقل ميناء";
     const refNumber = trip.declarationNumber || trip.cargoWaybillNumber || trip.documentNumber || "—";
     const cargoLabel = trip.containerNumber || trip.cargoDescription || "—";
@@ -4891,6 +5054,28 @@ function openPrintableInvoice(invoiceId) {
       </tr>
     `;
   }).join("");
+  const manualRowsHtml = lineItems.map((item, idx) => {
+    const amountCents = Math.round(Number(item.amount) * 100);
+    const lineVatCents = Math.round(amountCents * taxRate / 100);
+    const amount = amountCents / 100;
+    const lineVat = lineVatCents / 100;
+    const lineTotal = (amountCents + lineVatCents) / 100;
+    return `
+      <tr>
+        <td style="text-align: center;">${idx + 1}</td>
+        <td>${escapeHtml(item.description)}</td>
+        <td>—</td>
+        <td class="inv-number">عملية</td>
+        <td class="inv-number">1</td>
+        <td class="inv-number">${amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+        <td class="inv-number">${amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+        <td class="inv-number">${taxRate.toFixed(0)}%</td>
+        <td class="inv-number">${lineVat.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+        <td class="inv-number">${lineTotal.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+      </tr>
+    `;
+  }).join("");
+  const rowsHtml = trips.length ? tripRowsHtml : manualRowsHtml;
 
   printArea.innerHTML = `
     <div class="inv-print-sheet">
@@ -5325,15 +5510,16 @@ function init() {
   $("#tariff-search")?.addEventListener("input", event => renderTariffs(event.target.value));
 
   // Invoices listeners
-  $("#toggle-invoice-wizard")?.addEventListener("click", () => {
-    $("#invoice-wizard-wrap")?.classList.toggle("hidden");
-    populateInvoiceWizardCustomers();
-  });
+  $("#toggle-invoice-wizard")?.addEventListener("click", () => openInvoiceWizard("trips"));
+  $("#toggle-manual-invoice")?.addEventListener("click", () => openInvoiceWizard("manual"));
   $("#close-invoice-wizard")?.addEventListener("click", () => {
     $("#invoice-wizard-wrap")?.classList.add("hidden");
   });
+  $("#download-manual-invoice-template")?.addEventListener("click", () => downloadImportTemplate("manual-invoice"));
+  $("#manual-invoice-file")?.addEventListener("change", previewManualInvoiceFile);
   $("#invoice-wizard-customer")?.addEventListener("change", event => {
     renderUnbilledTripsForCustomer(event.target.value);
+    calculateInvoiceWizardTotals();
   });
   $("#invoice-wizard-tax-rate")?.addEventListener("input", calculateInvoiceWizardTotals);
   $("#invoice-select-all-trips")?.addEventListener("click", () => {
@@ -5351,7 +5537,7 @@ function init() {
       calculateInvoiceWizardTotals();
     }
   });
-  $("#generate-invoice-button")?.addEventListener("click", handleGenerateInvoice);
+  $("#generate-invoice-button")?.addEventListener("click", handleGenerateSelectedInvoice);
   $("#invoice-search")?.addEventListener("input", event => renderInvoices(event.target.value));
 
   // Invoice Modal actions

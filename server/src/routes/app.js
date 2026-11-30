@@ -14,7 +14,9 @@ import {
 import {
   hasCompleteManualDocumentReference,
   manualClearanceSchema,
-  manualDocumentReferenceFields
+  manualDocumentReferenceFields,
+  manualInvoiceLineItemSchema,
+  manualInvoiceSchema
 } from "../utils/manual-input.js";
 import { resolveSoftDeletedRecord } from "../utils/soft-delete.js";
 import { extractFasahAppointmentPdf } from "../utils/fasah-appointment.js";
@@ -100,6 +102,11 @@ const TRUCK_IMPORT_COLUMNS = [
   { key: "model", required: true, headers: ["الموديل", "model"] },
   { key: "driverNationalId", required: false, headers: ["رقم هوية السائق (اختياري)", "رقم هوية السائق", "driver national id", "driverNationalId"] }
 ];
+const MANUAL_INVOICE_COLUMNS = [
+  { key: "description", required: true, headers: ["العملية", "وصف العملية", "الوصف", "operation", "description"] },
+  { key: "amount", required: true, headers: ["المبلغ قبل الضريبة (ريال)", "المبلغ قبل الضريبة", "المبلغ", "amount"] }
+];
+const MAX_INVOICE_AMOUNT_CENTS = 999999999999;
 const driverImportRowSchema = z.object({
   name: z.string().trim().min(1).max(120),
   nationalId: z.string().trim().min(1).max(32),
@@ -411,6 +418,11 @@ function mapInvoice(inv) {
     totalAmount: inv.totalAmount.toString(),
     notes: inv.notes || "",
     tripCount: inv.trips ? inv.trips.length : 0,
+    lineItemCount: inv.lineItems ? inv.lineItems.length : 0,
+    lineItems: (inv.lineItems || []).map(item => ({
+      description: item.description,
+      amount: item.amount.toString()
+    })),
     trips: (inv.trips || []).map(mapTrip),
     createdAt: inv.createdAt.toISOString()
   };
@@ -506,7 +518,7 @@ async function getAppState(req) {
       orderBy: [{ customer: { name: "asc" } }, { origin: "asc" }]
     }),
     isDriver ? Promise.resolve([]) : prisma.invoice.findMany({
-      include: { customer: true, trips: { include: tripInclude } },
+      include: { customer: true, trips: { include: tripInclude }, lineItems: true },
       orderBy: { issueDate: "desc" }
     }),
     isDriver ? Promise.resolve([]) : prisma.customer.findMany({
@@ -719,28 +731,41 @@ router.get("/import-templates/:type", requireAdmin, async (req, res) => {
   const type = req.params.type;
   const columns = type === "drivers" ? DRIVER_IMPORT_COLUMNS
     : type === "trucks" ? TRUCK_IMPORT_COLUMNS
+      : type === "manual-invoice" ? MANUAL_INVOICE_COLUMNS
       : null;
   if (!columns) return res.status(404).json({ error: "record_not_found" });
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "North World Transport Management";
-  const worksheet = workbook.addWorksheet(type === "drivers" ? "السائقون" : "السيارات");
+  const worksheet = workbook.addWorksheet(type === "drivers" ? "السائقون"
+    : type === "trucks" ? "السيارات"
+      : "العمليات");
   worksheet.views = [{ rightToLeft: true }];
   worksheet.columns = columns.map(column => ({
     header: column.headers[0],
     key: column.key,
-    width: column.key === "name" ? 28 : 24,
+    width: column.key === "description" ? 48 : column.key === "name" ? 28 : 24,
     style: { numFmt: "@" }
   }));
   worksheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
   worksheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF173B5E" } };
+  if (type === "manual-invoice") {
+    worksheet.getColumn(2).numFmt = "0.00";
+    worksheet.addRows([
+      { description: "عملية نقل خارج النظام", amount: 1200 },
+      { description: "خدمة إضافية", amount: 250 }
+    ]);
+  }
   const instructions = workbook.addWorksheet("تعليمات");
   instructions.views = [{ rightToLeft: true }];
   instructions.getColumn(1).width = 95;
   instructions.addRows([
     ["استخدم الورقة الأولى لإدخال البيانات، واترك صف العناوين كما هو."],
     ["ارفع ملف بصيغة .xlsx، والحد الأقصى 500 صف و3 MB."],
-    ...(type === "drivers"
+    ...(type === "manual-invoice"
+      ? [["أدخل وصف كل عملية ومبلغها قبل الضريبة؛ احذف صفوف الأمثلة قبل رفع الملف."],
+        ["المبلغ يجب أن يكون رقماً موجباً وبحد أقصى منزلتين عشريتين."]]
+      : type === "drivers"
       ? [["جميع حقول السائق مطلوبة. يجب أن يكون رقم الهوية ورقم جواز السفر غير مستخدمين مسبقاً."]]
       : [["رقم هوية السائق اختياري؛ عند إدخاله يجب أن يطابق هوية سائق نشط مسجل بالنظام."],
         ["يجب أن تكون أرقام الأسطول واللوحات والأرقام التسلسلية فريدة."]])
@@ -1991,11 +2016,88 @@ router.get("/invoices", requireAdmin, async (req, res) => {
   const invoices = await prisma.invoice.findMany({
     include: {
       customer: true,
-      trips: { include: tripInclude }
+      trips: { include: tripInclude },
+      lineItems: true
     },
     orderBy: { issueDate: "desc" }
   });
   res.json(invoices.map(mapInvoice));
+});
+
+router.post("/invoices/manual/preview", requireAdmin, async (req, res) => {
+  const rows = await loadImportWorkbook(req.body, MANUAL_INVOICE_COLUMNS, manualInvoiceLineItemSchema);
+  const items = rows.map(row => row.data);
+  const subtotalCents = items.reduce((sum, item) => sum + Math.round(Number(item.amount) * 100), 0);
+  if (!Number.isSafeInteger(subtotalCents) || subtotalCents > MAX_INVOICE_AMOUNT_CENTS) {
+    throw importFailure("invoice_amount_too_large", 400);
+  }
+  res.json({ items, subtotal: (subtotalCents / 100).toFixed(2) });
+});
+
+router.post("/invoices/manual", requireAdmin, async (req, res) => {
+  const parsed = manualInvoiceSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "invalid_manual_invoice_input" });
+
+  const subtotalCents = parsed.data.items.reduce((sum, item) => sum + Math.round(Number(item.amount) * 100), 0);
+  if (!Number.isSafeInteger(subtotalCents) || subtotalCents > MAX_INVOICE_AMOUNT_CENTS) {
+    return res.status(400).json({ error: "invoice_amount_too_large" });
+  }
+  const subtotal = subtotalCents / 100;
+  const taxRate = parsed.data.taxRate;
+  const taxAmountCents = parsed.data.items.reduce((sum, item) =>
+    sum + Math.round(Math.round(Number(item.amount) * 100) * taxRate / 100), 0);
+  const totalAmountCents = subtotalCents + taxAmountCents;
+  if (totalAmountCents > MAX_INVOICE_AMOUNT_CENTS) {
+    return res.status(400).json({ error: "invoice_amount_too_large" });
+  }
+  const taxAmount = taxAmountCents / 100;
+  const totalAmount = totalAmountCents / 100;
+
+  const invoice = await prisma.$transaction(async tx => {
+    const customer = await tx.customer.upsert({
+      where: { name: parsed.data.customerName },
+      create: { name: parsed.data.customerName },
+      update: {}
+    });
+    let invoiceNumber = parsed.data.customInvoiceNumber;
+    if (!invoiceNumber) {
+      const count = await tx.invoice.count();
+      invoiceNumber = `INV-${new Date().getFullYear()}-${String(count + 1).padStart(4, "0")}`;
+    }
+
+    const created = await tx.invoice.create({
+      data: {
+        invoiceNumber,
+        customerId: customer.id,
+        status: "ISSUED",
+        subtotal,
+        taxRate,
+        taxAmount,
+        totalAmount,
+        notes: parsed.data.notes || null,
+        lineItems: {
+          create: parsed.data.items.map(item => ({
+            description: item.description,
+            amount: item.amount
+          }))
+        }
+      },
+      include: {
+        customer: true,
+        trips: { include: tripInclude },
+        lineItems: true
+      }
+    });
+    await writeAudit(tx, req, "invoice.created", "Invoice", created.id, {
+      invoiceNumber,
+      source: "MANUAL_EXCEL",
+      lineItemCount: parsed.data.items.length,
+      totalAmount
+    });
+    return created;
+  });
+
+  res.status(201).json(mapInvoice(invoice));
 });
 
 router.post("/invoices", requireAdmin, async (req, res) => {
@@ -2089,7 +2191,8 @@ router.get("/invoices/:id", requireAdmin, async (req, res) => {
     where: { id: req.params.id },
     include: {
       customer: true,
-      trips: { include: tripInclude }
+      trips: { include: tripInclude },
+      lineItems: true
     }
   });
   if (!invoice) return res.status(404).json({ error: "invoice_not_found" });
@@ -2143,7 +2246,8 @@ router.patch("/invoices/:id/status", requireAdmin, async (req, res) => {
       data: { status: newStatus },
       include: {
         customer: true,
-        trips: { include: tripInclude }
+        trips: { include: tripInclude },
+        lineItems: true
       }
     });
 

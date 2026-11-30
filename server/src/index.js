@@ -35,6 +35,8 @@ app.post("/api/fasah/appointments", requireAuth, requireAdmin, express.json({ li
 app.post("/api/trips/document-reference/preview", requireAuth, requireAdmin, express.json({ limit: "8mb" }));
 app.post("/api/drivers/import", requireAuth, requireAdmin, express.json({ limit: "5mb" }));
 app.post("/api/trucks/import", requireAuth, requireAdmin, express.json({ limit: "5mb" }));
+app.post("/api/invoices/manual/preview", requireAuth, requireAdmin, express.json({ limit: "5mb" }));
+app.post("/api/invoices/manual", requireAuth, requireAdmin, express.json({ limit: "5mb" }));
 app.use(express.json({ limit: "256kb" }));
 
 app.get("/api/health/live", (req, res) => res.json({ status: "ok" }));

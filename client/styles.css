@@ -584,6 +584,15 @@ html[dir="ltr"] .tracking-stage:not(:last-child)::after { right: -52%; left: aut
   padding: 1rem 0;
 }
 
+.invoice-manual-upload {
+  display: grid;
+  grid-template-columns: minmax(220px, 360px) minmax(0, 1fr);
+  align-items: end;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+}
+.invoice-manual-upload .search-hint { margin: 0 0 10px; }
+
 .wizard-trips-section {
   border: 1px solid #e2e8f0;
   border-radius: 8px;
@@ -602,6 +611,10 @@ html[dir="ltr"] .tracking-stage:not(:last-child)::after { right: -52%; left: aut
   max-width: 480px;
   margin-right: auto;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+}
+
+@media (max-width: 600px) {
+  .invoice-manual-upload { grid-template-columns: 1fr; }
 }
 
 html[dir="ltr"] .invoice-summary-card {

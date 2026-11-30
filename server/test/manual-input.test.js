@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { manualClearanceSchema, manualDocumentReferenceSchema } from "../src/utils/manual-input.js";
+import {
+  manualClearanceSchema,
+  manualDocumentReferenceSchema,
+  manualInvoiceLineItemSchema
+} from "../src/utils/manual-input.js";
 
 const clearanceInput = {
   declarationNumber: "D-1001",
@@ -65,5 +69,24 @@ test("manual transport document number and date must be entered together", () =>
   assert.equal(manualDocumentReferenceSchema.safeParse({
     manualDocumentNumber: "BAYAN-1001",
     manualDocumentDate: ""
+  }).success, false);
+});
+
+test("manual invoice lines require a description and a positive amount with two decimals at most", () => {
+  assert.equal(manualInvoiceLineItemSchema.safeParse({
+    description: "نقل حاوية",
+    amount: "1250.75"
+  }).success, true);
+  assert.equal(manualInvoiceLineItemSchema.safeParse({
+    description: " ",
+    amount: "1250"
+  }).success, false);
+  assert.equal(manualInvoiceLineItemSchema.safeParse({
+    description: "نقل حاوية",
+    amount: "0"
+  }).success, false);
+  assert.equal(manualInvoiceLineItemSchema.safeParse({
+    description: "نقل حاوية",
+    amount: "1250.999"
   }).success, false);
 });

@@ -7,7 +7,7 @@
   <title>عَالَمُ الشَّمَالِ | إدارة النقل والحاويات</title>
   <link rel="icon" type="image/png" href="assets/north-world-logo.png">
   <link rel="stylesheet" href="styles.css?v=20261130-3">
-  <script defer src="app.js?v=20261130-3"></script>
+  <script defer src="app.js?v=20261130-4"></script>
 </head>
 <body>
   <section id="auth-screen" class="auth-screen">
@@ -426,7 +426,10 @@
               <h1>الفواتير وحسابات الشركات</h1>
               <p>إصدار الفواتير الضريبية للشركات، كشوف الحسابات، ومتابعة التحصيل لعمليات النقل المينائية والداخلية.</p>
             </div>
-            <button id="toggle-invoice-wizard" class="button button-primary" type="button">＋ إنشاء فاتورة جديدة</button>
+            <div class="page-heading-actions">
+              <button id="toggle-invoice-wizard" class="button button-primary" type="button">＋ إنشاء فاتورة جديدة</button>
+              <button id="toggle-manual-invoice" class="button button-secondary" type="button">＋ فاتورة يدوية من Excel</button>
+            </div>
           </div>
 
           <div class="stats-grid">
@@ -455,20 +458,20 @@
           <div id="invoice-wizard-wrap" class="panel hidden">
             <div class="panel-heading">
               <div>
-                <h2>إصدار فاتورة ضريبية لشركة</h2>
-                <p>اختر الشركة وحدد الرحلات المكتملة لإدراجها في الفاتورة</p>
+                <h2 id="invoice-wizard-title">إصدار فاتورة ضريبية لشركة</h2>
+                <p id="invoice-wizard-description">اختر الشركة وحدد الرحلات المكتملة لإدراجها في الفاتورة</p>
               </div>
               <button id="close-invoice-wizard" class="button button-light" type="button">إغلاق</button>
             </div>
             <div class="invoice-wizard-body">
               <div class="filters-grid">
                 <label class="field">اختر الشركة<select id="invoice-wizard-customer"><option value="">-- اختر الشركة لعرض رحلاتها --</option></select></label>
-                <label class="field">نسبة الضريبة (%)<input id="invoice-wizard-tax-rate" type="number" step="1" value="15"></label>
+                <label class="field">نسبة الضريبة (%)<input id="invoice-wizard-tax-rate" type="number" min="0" max="100" step="1" value="15"></label>
                 <label class="field">رقم الفاتورة المخصص (اختياري)<input id="invoice-wizard-number" placeholder="تلقائي: INV-YYYY-XXXX"></label>
                 <label class="field">ملاحظات الفاتورة<input id="invoice-wizard-notes" placeholder="شروط الدفع أو تعليمات"></label>
               </div>
 
-              <div class="wizard-trips-section">
+              <div id="invoice-trips-mode" class="wizard-trips-section">
                 <div class="panel-heading">
                   <div>
                     <h3>الرحلات القابلة للفوترة</h3>
@@ -496,9 +499,29 @@
                 </div>
               </div>
 
+              <div id="invoice-manual-mode" class="wizard-trips-section hidden">
+                <div class="panel-heading">
+                  <div>
+                    <h3>عمليات الفاتورة من Excel</h3>
+                    <p>ارفع ملفاً يحتوي وصف العملية والمبلغ قبل الضريبة لكل عملية.</p>
+                  </div>
+                  <button id="download-manual-invoice-template" class="button button-light" type="button">تنزيل نموذج العمليات والمبالغ</button>
+                </div>
+                <div class="invoice-manual-upload">
+                  <label class="field">ملف Excel للعمليات (.xlsx)<input id="manual-invoice-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+                  <p id="manual-invoice-file-status" class="search-hint">استخدم ورقة Excel الأولى، وبحد أقصى 500 عملية و3 MB.</p>
+                </div>
+                <div class="table-scroll">
+                  <table>
+                    <thead><tr><th>#</th><th>العملية</th><th>المبلغ قبل الضريبة (ريال)</th></tr></thead>
+                    <tbody id="manual-invoice-rows"><tr><td colspan="3" class="empty-cell">ارفع ملف Excel لمعاينة العمليات</td></tr></tbody>
+                  </table>
+                </div>
+              </div>
+
               <div class="invoice-summary-card">
                 <div class="summary-line"><span>المجموع قبل الضريبة:</span><strong id="invoice-calc-subtotal">0.00 ر.س</strong></div>
-                <div class="summary-line"><span>ضريبة القيمة المضافة (15%):</span><strong id="invoice-calc-tax">0.00 ر.س</strong></div>
+                <div class="summary-line"><span>ضريبة القيمة المضافة:</span><strong id="invoice-calc-tax">0.00 ر.س</strong></div>
                 <div class="summary-line total-line"><span>الإجمالي النهائي المستحق:</span><strong id="invoice-calc-total">0.00 ر.س</strong></div>
                 <button id="generate-invoice-button" class="button button-primary" type="button" disabled>إصدار الفاتورة الضريبية الآن</button>
               </div>
@@ -523,9 +546,9 @@
                     <th>رقم الفاتورة</th>
                     <th>الشركة / العميل</th>
                     <th>تاريخ الإصدار</th>
-                    <th>عدد الرحلات</th>
+                    <th>عدد الرحلات / العمليات</th>
                     <th>المجموع قبل الضريبة</th>
-                    <th>الضريبة (15%)</th>
+                    <th>الضريبة</th>
                     <th>الإجمالي النهائي</th>
                     <th>الحالة</th>
                     <th>إجراءات</th>
