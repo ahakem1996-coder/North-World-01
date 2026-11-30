@@ -29,6 +29,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   display: flex; flex-direction: column; padding: 25px 17px 18px; color: #d7e1eb;
   background: var(--navy); box-shadow: -8px 0 28px rgba(13, 35, 57, .08);
 }
+.sidebar .brand { gap: 8px; }
+.sidebar .brand-logo { width: 72px; height: 36px; }
+.sidebar .brand strong, .sidebar .brand small { color: #fff; }
 .brand { display: flex; align-items: center; gap: 12px; color: #fff; text-decoration: none; padding: 1px 5px 25px; }
 .brand-logo { width: 60px; height: 30px; flex: 0 0 auto; object-fit: contain; }
 .brand strong { display: block; font-size: 19px; line-height: 1.2; letter-spacing: .03em; }
@@ -76,7 +79,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .topbar-divider { height: 21px; width: 1px; background: #e6eaf0; }
 .today-label { color: #69798a; font-size: 11px; }
 .mobile-brand { display: none; align-items: center; gap: 8px; }
-.mobile-brand-logo { width: 42px; height: 22px; flex: 0 0 auto; object-fit: contain; }
+.mobile-brand-logo { width: 46px; height: 24px; flex: 0 0 auto; object-fit: contain; }
 
 .main-content { width: 100%; max-width: 1640px; margin: 0 auto; padding: 31px 34px 26px; flex: 1; }
 .view { display: none; animation: appear .22s ease-out; }
@@ -294,7 +297,7 @@ tbody tr:hover { background: #fbfcfe; }
 .auth-card > .language-toggle { position: absolute; top: 22px; inset-inline-end: 20px; }
 .auth-brand { width: fit-content; margin: 0 0 28px; padding: 0; color: #1d344c; }
 .auth-card > .auth-brand { margin-top: 34px; }
-.auth-brand .brand-logo { width: 70px; height: 36px; }
+.auth-brand .brand-logo { width: 76px; height: 39px; }
 .auth-brand small { color: #8493a3; }
 .auth-panel h1 { margin: 7px 0 5px; color: #1c3046; font-size: 23px; }
 .auth-panel > p { margin: 0 0 20px; color: #8694a2; font-size: 11px; line-height: 1.8; }
@@ -423,6 +426,7 @@ tbody tr:hover { background: #fbfcfe; }
 
 @media (max-width: 1180px) {
   .sidebar { width: 225px; }
+  .sidebar .brand-logo { width: 64px; height: 33px; }
   .workspace { margin-right: 225px; }
   .main-content { padding-right: 23px; padding-left: 23px; }
   .topbar { padding-right: 23px; padding-left: 23px; }
@@ -433,7 +437,7 @@ tbody tr:hover { background: #fbfcfe; }
 }
 @media (max-width: 850px) {
   .sidebar { width: 68px; padding: 16px 9px; align-items: center; }
-  .sidebar .brand-logo { width: 46px; height: 24px; }
+  .sidebar .brand-logo { width: 50px; height: 25px; }
   .brand { padding: 0 0 22px; }
   .brand > span, .sidebar-label, .nav-link:not(.active)::after, .nav-link .nav-badge, .nav-link, .nav-group-label, .nav-group-chevron { font-size: 0; }
   .nav-link { width: 46px; height: 45px; min-height: 45px; justify-content: center; padding: 0; }
@@ -458,7 +462,7 @@ tbody tr:hover { background: #fbfcfe; }
 @media (max-width: 600px) {
   body { min-width: 320px; }
   .sidebar { width: 54px; padding-right: 5px; padding-left: 5px; }
-  .sidebar .brand-logo { width: 42px; height: 22px; }
+  .sidebar .brand-logo { width: 44px; height: 23px; }
   .nav-link { width: 40px; }
   .workspace { margin-right: 54px; }
   .topbar { height: 58px; padding: 0 12px; }
