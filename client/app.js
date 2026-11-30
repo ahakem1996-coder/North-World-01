@@ -2097,24 +2097,6 @@ function switchView(name) {
   if (!view) return;
   $$(".view").forEach(item => item.classList.toggle("active", item === view));
   $$(".nav-link").forEach(item => item.classList.toggle("active", item.dataset.view === name));
-  const transportGroup = $("#transport-nav-group");
-  if (transportGroup && ["fasah", "issue", "domestic", "tracking"].includes(name)) {
-    transportGroup.classList.add("open");
-    transportGroup.querySelector("[data-nav-group-toggle]")
-      ?.setAttribute("aria-expanded", "true");
-  }
-  const accountsGroup = $("#accounts-nav-group");
-  if (accountsGroup && ["tariffs", "invoices", "expenses"].includes(name)) {
-    accountsGroup.classList.add("open");
-    accountsGroup.querySelector("[data-nav-group-toggle]")
-      ?.setAttribute("aria-expanded", "true");
-  }
-  const reportsGroup = $("#reports-nav-group");
-  if (reportsGroup && ["archive", "reports"].includes(name)) {
-    reportsGroup.classList.add("open");
-    reportsGroup.querySelector("[data-nav-group-toggle]")
-      ?.setAttribute("aria-expanded", "true");
-  }
   const titles = {
     dashboard: "لوحة التحكم",
     fasah: "استعلام الفسح",
@@ -5043,6 +5025,11 @@ async function updateInvoiceStatus(invoiceId, newStatus) {
 }
 
 function init() {
+  $$(".nav-group").forEach(group => {
+    group.classList.remove("open");
+    group.querySelector("[data-nav-group-toggle]")
+      ?.setAttribute("aria-expanded", "false");
+  });
   updateTodayLabel();
   populatePortFilter();
   populateTruckDriverOptions();
