@@ -4615,7 +4615,7 @@ async function handleTariffSubmit(event) {
     if (editingTariffId) {
       await apiRequest(`/api/tariffs/${encodeURIComponent(editingTariffId)}`, {
         method: "PUT",
-        body: { origin, destination, price, notes }
+        body: { customerName, origin, destination, price, notes }
       });
       showToast("تم تحديث سعر المسار.");
     } else {
@@ -4639,7 +4639,6 @@ function editTariff(id) {
   if ($("#tariff-edit-id")) $("#tariff-edit-id").value = id;
   if ($("#tariff-customer")) {
     $("#tariff-customer").value = tariff.customerName;
-    $("#tariff-customer").disabled = true;
   }
   if ($("#tariff-origin")) $("#tariff-origin").value = tariff.origin;
   if ($("#tariff-destination")) $("#tariff-destination").value = tariff.destination;

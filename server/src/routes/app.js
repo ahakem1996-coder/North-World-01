@@ -1919,6 +1919,7 @@ router.post("/tariffs", requireAdmin, async (req, res) => {
 
 router.put("/tariffs/:id", requireAdmin, async (req, res) => {
   const schema = z.object({
+    customerName: z.string().trim().min(1).max(160).optional(),
     origin: z.string().trim().min(1).max(240),
     destination: z.string().trim().min(1).max(240),
     cargoType: z.string().trim().max(100).optional().default(""),
@@ -1929,17 +1930,28 @@ router.put("/tariffs/:id", requireAdmin, async (req, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "invalid_tariff_input" });
 
-  const updated = await prisma.companyRate.update({
-    where: { id: req.params.id },
-    data: {
-      origin: parsed.data.origin,
-      destination: parsed.data.destination,
-      cargoType: parsed.data.cargoType || null,
-      price: Number(parsed.data.price),
-      driverCost: parsed.data.driverCost ? Number(parsed.data.driverCost) : null,
-      notes: parsed.data.notes || null
-    },
-    include: { customer: true }
+  const updated = await prisma.$transaction(async tx => {
+    const customer = parsed.data.customerName
+      ? await tx.customer.upsert({
+        where: { name: parsed.data.customerName },
+        create: { name: parsed.data.customerName },
+        update: {}
+      })
+      : null;
+
+    return tx.companyRate.update({
+      where: { id: req.params.id },
+      data: {
+        ...(customer ? { customerId: customer.id } : {}),
+        origin: parsed.data.origin,
+        destination: parsed.data.destination,
+        cargoType: parsed.data.cargoType || null,
+        price: Number(parsed.data.price),
+        driverCost: parsed.data.driverCost ? Number(parsed.data.driverCost) : null,
+        notes: parsed.data.notes || null
+      },
+      include: { customer: true }
+    });
   });
 
   res.json(mapTariff(updated));
