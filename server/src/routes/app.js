@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { z } from "zod";
 import { prisma } from "../config/prisma.js";
 import { requireAdmin } from "../middleware/auth.js";
+import { findNorthWorldCompany } from "../utils/company.js";
 import {
   attachmentMetadata,
   MAX_ATTACHMENTS,
@@ -568,7 +569,8 @@ async function getAppState(req) {
     ports,
     tariffs: (tariffs || []).map(mapTariff),
     invoices: (invoices || []).map(mapInvoice),
-    customers: customers || []
+    customers: customers || [],
+    supplierCompany: findNorthWorldCompany(customers || [])
   };
 }
 
@@ -2241,14 +2243,21 @@ router.get("/invoices/:id/qr", requireAdmin, async (req, res) => {
     include: { customer: true }
   });
   if (!invoice) return res.status(404).json({ error: "invoice_not_found" });
+  const companies = await prisma.customer.findMany({
+    select: { name: true, taxNumber: true }
+  });
+  const supplier = findNorthWorldCompany(companies);
+  if (!supplier?.name || !supplier.taxNumber) {
+    return res.status(409).json({ error: "supplier_company_details_missing" });
+  }
 
   const tlv = (tag, value) => {
     const text = Buffer.from(String(value || ""), "utf8");
     return Buffer.concat([Buffer.from([tag, text.length]), text]);
   };
   const payload = Buffer.concat([
-    tlv(1, "مؤسسة عالم الشمال للنقل البري"),
-    tlv(2, "310245896300003"),
+    tlv(1, supplier.name),
+    tlv(2, supplier.taxNumber),
     tlv(3, invoice.issueDate.toISOString()),
     tlv(4, invoice.totalAmount.toString()),
     tlv(5, invoice.taxAmount.toString())

@@ -1048,7 +1048,8 @@ let state = {
   fasahAppointments: [],
   tariffs: [],
   invoices: [],
-  customers: []
+  customers: [],
+  supplierCompany: null
 };
 let editingTariffId = null;
 let currentPrintableInvoiceId = null;
@@ -1788,6 +1789,7 @@ const API_ERRORS = {
   invalid_domestic_trip_input: "تحقق من بيانات رحلة النقل الداخلي.",
   invalid_manual_invoice_input: "تحقق من بيانات الفاتورة اليدوية.",
   invoice_amount_too_large: "إجمالي الفاتورة يتجاوز الحد المسموح به.",
+  supplier_company_details_missing: "أكمل اسم الشركة والرقم الضريبي في معلومات الشركات لإنشاء رمز الفاتورة.",
   domestic_trip_unavailable: "لا يمكن تعديل أو حذف الرحلة بعد بدء تنفيذها أو إصدار فاتورة أو تسجيل مصروفات.",
   expense_trip_unavailable: "لا يمكن إضافة تكلفة لهذه الرحلة.",
   driver_only: "هذه الخدمة متاحة لحسابات السائقين فقط.",
@@ -5063,6 +5065,19 @@ function renderManualInvoiceItems() {
   `).join("");
 }
 
+function formatCompanyAddress(company) {
+  if (!company) return "—";
+  const addressParts = [
+    company.buildingNumber,
+    company.street,
+    company.district,
+    company.city,
+    company.postalCode,
+    company.additionalAddress
+  ].filter(Boolean);
+  return addressParts.length ? addressParts.join(" - ") : company.address || "—";
+}
+
 async function previewManualInvoiceFile(event) {
   const input = event.currentTarget;
   const file = input.files?.[0];
@@ -5187,6 +5202,8 @@ function openPrintableInvoice(invoiceId) {
   const printArea = $("#printable-invoice-area");
   if (!printArea) return;
 
+  const supplier = state.supplierCompany;
+  const supplierAddress = formatCompanyAddress(supplier);
   const trips = inv.trips || [];
   const lineItems = inv.lineItems || [];
   const taxRate = Number(inv.taxRate || 15);
@@ -5253,10 +5270,12 @@ function openPrintableInvoice(invoiceId) {
     <div class="inv-parties">
       <div class="inv-party supplier-party">
         <div class="party-title">معلومات المورد | Supplier</div>
-        <div class="party-name">مؤسسة عالم الشمال للنقل البري</div>
-        <div>North World Transport Est.</div>
-        <div>المملكة العربية السعودية — الرياض</div>
-        <div>VAT: 310245896300003</div>
+        <div class="party-name">${escapeHtml(supplier?.name || "بيانات الشركة غير مسجلة")}</div>
+        <div>VAT / الرقم الضريبي: ${escapeHtml(supplier?.taxNumber || "—")}</div>
+        <div>CR / السجل التجاري: ${escapeHtml(supplier?.commercialRegistration || "—")}</div>
+        <div>${escapeHtml(supplierAddress)}</div>
+        <div>${escapeHtml(supplier?.country || "—")}</div>
+        <div>${escapeHtml([supplier?.phone, supplier?.email].filter(Boolean).join(" / ") || "—")}</div>
       </div>
       <div class="inv-party customer-party">
         <div class="party-title">معلومات العميل | Customer</div>
