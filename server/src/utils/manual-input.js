@@ -54,8 +54,59 @@ function moneyFromCents(cents) {
   return `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`;
 }
 
+function normalizeManualInvoiceGroupValue(value) {
+  return String(value || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/[ـ]/g, "")
+    .toLocaleLowerCase("ar");
+}
+
+function normalizeManualInvoiceNumber(value) {
+  const [whole, fraction = ""] = String(value).trim().split(".");
+  const normalizedFraction = fraction.replace(/0+$/, "");
+  return normalizedFraction ? `${whole}.${normalizedFraction}` : whole;
+}
+
+function sumManualInvoiceQuantities(values) {
+  const quantityMilli = values.reduce(
+    (sum, value) => sum + scaledInteger(value, 3),
+    0n
+  );
+  if (quantityMilli === 0n) return "0";
+  const whole = quantityMilli / 1000n;
+  const fraction = String(quantityMilli % 1000n).padStart(3, "0").replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : String(whole);
+}
+
+export function aggregateManualInvoiceItems(items) {
+  const grouped = new Map();
+
+  for (const item of items) {
+    const key = [
+      normalizeManualInvoiceGroupValue(item.description),
+      normalizeManualInvoiceGroupValue(item.fromTo),
+      normalizeManualInvoiceGroupValue(item.unit),
+      normalizeManualInvoiceNumber(item.unitPrice),
+      normalizeManualInvoiceNumber(item.taxRate)
+    ].join("\u001f");
+
+    if (!grouped.has(key)) {
+      grouped.set(key, { ...item, quantities: [item.quantity] });
+    } else {
+      grouped.get(key).quantities.push(item.quantity);
+    }
+  }
+
+  return [...grouped.values()].map(({ quantities, ...item }) => ({
+    ...item,
+    quantity: sumManualInvoiceQuantities(quantities)
+  }));
+}
+
 export function calculateManualInvoiceTotals(items) {
-  const calculatedItems = items.map(item => {
+  const aggregatedItems = aggregateManualInvoiceItems(items);
+  const calculatedItems = aggregatedItems.map(item => {
     const quantityMilli = scaledInteger(item.quantity, 3);
     const unitPriceCents = scaledInteger(item.unitPrice, 2);
     const taxRateBasisPoints = scaledInteger(item.taxRate, 2);

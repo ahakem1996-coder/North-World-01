@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  aggregateManualInvoiceItems,
   manualClearanceSchema,
   manualDocumentReferenceSchema,
   manualInvoiceLineItemSchema,
@@ -101,4 +102,42 @@ test("manual invoice totals calculate quantity, per-line VAT, and final amount i
   assert.equal(totals.subtotal, "21.00");
   assert.equal(totals.taxAmount, "3.15");
   assert.equal(totals.totalAmount, "24.15");
+});
+
+test("manual invoice lines with the same invoice details are aggregated", () => {
+  const items = [
+    {
+      description: "نقل حاوية",
+      fromTo: "جدة - الرياض",
+      unit: "رحلة",
+      quantity: "1",
+      unitPrice: "1250.75",
+      taxRate: "15"
+    },
+    {
+      description: "نقل حاوية",
+      fromTo: "جدة - الرياض",
+      unit: "رحلة",
+      quantity: "1",
+      unitPrice: "1250.75",
+      taxRate: "15"
+    },
+    {
+      description: "نقل حاوية",
+      fromTo: "الرياض - الدمام",
+      unit: "رحلة",
+      quantity: "1",
+      unitPrice: "1250.75",
+      taxRate: "15"
+    }
+  ];
+
+  const aggregated = aggregateManualInvoiceItems(items);
+  assert.equal(aggregated.length, 2);
+  assert.equal(aggregated[0].quantity, "2");
+  assert.equal(aggregated[1].quantity, "1");
+
+  const totals = calculateManualInvoiceTotals(items);
+  assert.equal(totals.items.length, 2);
+  assert.equal(totals.items[0].quantity, "2");
 });
