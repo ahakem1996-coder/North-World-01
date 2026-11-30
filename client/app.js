@@ -3329,8 +3329,8 @@ function renderDetailedStatement(docs = filteredDocs()) {
 
   area.innerHTML = `
     <div class="statement-sheet">
+      <img class="stationery-background" src="assets/north-world-print-template.jpeg" alt="" aria-hidden="true">
       <div class="statement-header">
-        <div><img src="assets/north-world-logo.jpeg" alt="North World"><strong>عالم الشمال للنقل البري</strong><span>North World Transport</span></div>
         <div class="statement-meta"><strong>كشف تفصيلي</strong><span>DETAILED STATEMENT</span><small>التاريخ: ${formatDate(dateOnly())}</small></div>
       </div>
       <div class="statement-company">
@@ -4890,15 +4890,8 @@ function openPrintableInvoice(invoiceId) {
 
   printArea.innerHTML = `
     <div class="inv-print-sheet">
+    <img class="stationery-background" src="assets/north-world-print-template.jpeg" alt="" aria-hidden="true">
     <div class="inv-header">
-      <div class="inv-brand">
-        <img class="inv-brand-logo" src="assets/north-world-logo.jpeg" alt="North World Logo">
-        <div>
-          <h1 class="inv-company-name">عَالَمُ الشَّمَالِ للنقل البري</h1>
-          <p class="inv-company-subtitle">NORTH WORLD TRANSPORT</p>
-          <div class="inv-tax-number">الرقم الضريبي / VAT: <strong>310245896300003</strong></div>
-        </div>
-      </div>
       <div class="inv-meta">
         <h2 class="inv-title">فاتورة ضريبية | Tax Invoice</h2>
         <div>Invoice No. / رقم الفاتورة: <strong>${escapeHtml(inv.invoiceNumber)}</strong></div>

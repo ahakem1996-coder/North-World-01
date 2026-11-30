@@ -523,6 +523,10 @@ tbody tr:hover { background: #fbfcfe; }
   body.printing-statement .detailed-statement {
     position: absolute;
     inset: 0;
+    width: 100%;
+  }
+  body.printing-statement .statement-sheet {
+    border: 0;
   }
   body { color: #111; background: #fff; }
   .sidebar, .topbar, .footer, .toast, .button, .icon-button { display: none !important; }
@@ -702,10 +706,32 @@ html[dir="ltr"] .invoice-summary-card {
 }
 
 .inv-print-sheet {
+  position: relative;
+  isolation: isolate;
   direction: rtl;
   font-family: "Segoe UI", Tahoma, Arial, sans-serif;
   color: #1e293b;
   background: #fff;
+  min-height: 297mm;
+  padding: 38mm 12mm 25mm;
+  box-sizing: border-box;
+}
+
+.stationery-background {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  z-index: -1;
+  pointer-events: none;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.inv-print-sheet > :not(.stationery-background) {
+  position: relative;
+  z-index: 1;
 }
 
 .inv-table {
@@ -752,7 +778,7 @@ html[dir="ltr"] .invoice-summary-card {
 
 .inv-header {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: flex-start;
   padding-bottom: 1.5rem;
   border-bottom: 2px solid #0f2c4a;
@@ -793,11 +819,11 @@ html[dir="ltr"] .invoice-summary-card {
 }
 
 .inv-meta {
-  text-align: left;
+  text-align: right;
 }
 
 html[dir="ltr"] .inv-meta {
-  text-align: right;
+  text-align: left;
 }
 
 .inv-title {
@@ -967,11 +993,20 @@ html[dir="ltr"] .inv-table th {
 }
 
 .statement-sheet {
+  position: relative;
+  isolation: isolate;
   direction: rtl;
   background: #fff;
-  border: 1px solid #dbe3ec;
-  padding: 24px;
+  border: 0;
+  min-height: 297mm;
+  padding: 38mm 12mm 25mm;
   color: #17283d;
+  box-sizing: border-box;
+}
+
+.statement-sheet > :not(.stationery-background) {
+  position: relative;
+  z-index: 1;
 }
 
 .statement-header,
@@ -983,6 +1018,8 @@ html[dir="ltr"] .inv-table th {
 }
 
 .statement-header {
+  display: flex;
+  justify-content: flex-start;
   border-bottom: 3px solid #17324d;
   padding-bottom: 12px;
   margin-bottom: 16px;
@@ -1008,8 +1045,7 @@ html[dir="ltr"] .inv-table th {
 }
 
 .statement-meta {
-  grid-column: 3;
-  text-align: left;
+  text-align: right;
 }
 
 .statement-company {
@@ -1078,6 +1114,10 @@ html[dir="ltr"] .inv-table th {
 
 /* Print Styles */
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 38mm 12mm 25mm;
+  }
   body.printing-invoice * {
     visibility: hidden;
   }
@@ -1136,7 +1176,29 @@ html[dir="ltr"] .inv-table th {
     overflow: visible;
   }
   .inv-print-sheet {
-    min-height: 277mm;
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+  }
+  .stationery-background {
+    position: fixed;
+    inset: auto;
+    top: -38mm;
+    left: -12mm;
+    width: 210mm;
+    height: 297mm;
+  }
+  .statement-sheet {
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+  }
+  .inv-header {
+    justify-content: flex-start;
+  }
+  .inv-meta,
+  .statement-meta {
+    text-align: right;
   }
   .inv-header,
   .inv-parties,
@@ -1144,9 +1206,5 @@ html[dir="ltr"] .inv-table th {
   .inv-totals-box,
   .inv-footer {
     break-inside: avoid;
-  }
-  @page {
-    size: A4 portrait;
-    margin: 8mm;
   }
 }
