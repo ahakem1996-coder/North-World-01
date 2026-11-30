@@ -23,6 +23,33 @@ const TRANSLATIONS = Object.freeze({
   "الفواتير وحسابات الشركات": "Invoices & Company Accounts",
   "إنشاء فاتورة جديدة": "Create New Invoice",
   "إصدار فاتورة جديدة": "Issue New Invoice",
+  "تحليل البيانات": "Data Analytics",
+  "التحليلات التشغيلية": "Operational Analytics",
+  "مؤشرات العمليات المسجلة وقيمة الفواتير وحركة الشركات.": "Insights into recorded operations, invoice values, and company activity.",
+  "العمليات المسجلة": "Recorded Operations",
+  "غير الملغاة": "Not cancelled",
+  "قيمة تعريفة العمليات": "Operations Tariff Value",
+  "قبل الضريبة": "Before VAT",
+  "قيمة الفواتير النشطة": "Active Invoice Value",
+  "صادرة أو مسددة": "Issued or paid",
+  "مبالغ الفواتير المستحقة": "Outstanding Invoice Amount",
+  "فواتير غير مسددة": "Unpaid invoices",
+  "مسددة": "Paid",
+  "نقل داخلي": "Domestic transport",
+  "نقل ميناء": "Port transport",
+  "غير محدد": "Unspecified",
+  "العمليات خلال آخر 6 أشهر": "Operations in the Last 6 Months",
+  "حسب تاريخ إصدار الوثيقة": "By document issue date",
+  "أكثر الشركات نشاطاً": "Most Active Companies",
+  "أعلى خمس شركات حسب عدد العمليات": "Top five companies by operation count",
+  "قيمة الفواتير حسب الحالة": "Invoice Value by Status",
+  "يشمل الفواتير الصادرة والمسددة والملغاة": "Includes issued, paid, and cancelled invoices",
+  "العمليات حسب نوع النقل": "Operations by Transport Type",
+  "توزيع العمليات غير الملغاة": "Distribution of non-cancelled operations",
+  "لا توجد بيانات كافية للتحليل.": "Not enough data for analysis.",
+  "فاتورة": "Invoice",
+  "قيمة الفاتورة": "Invoice value",
+  "مؤشرات العمليات والفواتير": "Operations & invoice indicators",
   "فاتورة يدوية من Excel": "Manual Invoice from Excel",
   "إصدار فاتورة يدوية من Excel": "Issue Manual Invoice from Excel",
   "اختر الشركة وأدخل بيانات ملف العمليات": "Select the company and upload the operations file",
@@ -1913,6 +1940,7 @@ async function refreshServerState() {
   renderTripExpenses();
   renderArchive($("#archive-query").value);
   renderReports();
+  renderAnalytics();
   if (currentAccount?.role === "ADMIN") renderAccounts();
   if (currentAccount?.role === "DRIVER") renderDriverDashboard();
   await renderIntegrationHealth();
@@ -2146,6 +2174,7 @@ function switchView(name) {
     expenses: "تكاليف الرحلات",
     archive: "أرشيف الوثائق",
     reports: "سجل العمليات",
+    analytics: "تحليل البيانات",
     "pdf-tools": "دمج وتقسيم ملفات PDF",
     companies: "معلومات الشركات",
     accounts: "حسابات المستخدمين"
@@ -2164,6 +2193,7 @@ function switchView(name) {
   if (name === "expenses") renderTripExpenses();
   if (name === "archive") renderArchive($("#archive-query").value);
   if (name === "reports") renderReports();
+  if (name === "analytics") renderAnalytics();
   if (name === "accounts") renderAccounts();
 }
 
@@ -2182,6 +2212,113 @@ function renderDashboard() {
       <td><span class="status-pill ${documentStatus(doc).className}">${documentStatus(doc).text}</span></td>
       <td><div class="mini-actions"><button class="icon-button" title="عرض / طباعة الوثيقة" data-action="pdf" data-id="${escapeHtml(doc.id)}">PDF</button><button class="icon-button" title="عرض في الأرشيف" data-action="archive" data-id="${escapeHtml(doc.id)}">↗</button></div></td>
     </tr>`).join("") : `<tr><td colspan="6" class="empty-row">لا توجد عمليات بعد. ابدأ بالاستعلام عن بيان.</td></tr>`;
+}
+
+function renderAnalyticsBarList(elementId, rows, formatValue) {
+  const container = $(`#${elementId}`);
+  if (!container) return;
+  if (!rows.length) {
+    container.innerHTML = `<p class="analytics-empty">${translateText("لا توجد بيانات كافية للتحليل.")}</p>`;
+    return;
+  }
+
+  const maxValue = Math.max(...rows.map(row => Number(row.value) || 0));
+  container.innerHTML = rows.map(row => {
+    const value = Number(row.value) || 0;
+    const width = maxValue > 0 ? Math.max(value > 0 ? 4 : 0, value / maxValue * 100) : 0;
+    return `
+      <div class="analytics-bar-row">
+        <div class="analytics-bar-label"><strong>${escapeHtml(row.label)}</strong>${row.meta ? `<small>${escapeHtml(row.meta)}</small>` : ""}</div>
+        <div class="analytics-bar-track" role="img" aria-label="${escapeHtml(row.label)}: ${escapeHtml(formatValue(value))}">
+          <span style="width: ${width.toFixed(1)}%"></span>
+        </div>
+        <strong class="analytics-bar-value">${escapeHtml(formatValue(value))}</strong>
+      </div>`;
+  }).join("");
+}
+
+function renderAnalytics() {
+  const docs = (state.docs || []).filter(doc =>
+    !doc.cancelledAt && doc.status !== "CANCELLED" && doc.status !== "FAILED"
+  );
+  const invoices = state.invoices || [];
+  const activeInvoices = invoices.filter(invoice => invoice.status === "ISSUED" || invoice.status === "PAID");
+  const operationValue = docs.reduce((sum, doc) => sum + Number(doc.clientRate || 0), 0);
+  const invoiceValue = activeInvoices.reduce((sum, invoice) => sum + Number(invoice.totalAmount || 0), 0);
+  const outstandingValue = invoices
+    .filter(invoice => invoice.status === "ISSUED")
+    .reduce((sum, invoice) => sum + Number(invoice.totalAmount || 0), 0);
+  const formatCurrency = value => `${Number(value).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س`;
+  const formatCount = value => Math.round(value).toLocaleString("en-US");
+
+  $("#analytics-operation-count").textContent = docs.length.toLocaleString("en-US");
+  $("#analytics-operation-value").textContent = operationValue.toLocaleString("en-US", { minimumFractionDigits: 2 });
+  $("#analytics-invoice-value").textContent = invoiceValue.toLocaleString("en-US", { minimumFractionDigits: 2 });
+  $("#analytics-outstanding-value").textContent = outstandingValue.toLocaleString("en-US", { minimumFractionDigits: 2 });
+
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  monthStart.setHours(0, 0, 0, 0);
+  const monthRows = Array.from({ length: 6 }, (_, index) => {
+    const month = new Date(monthStart);
+    month.setMonth(monthStart.getMonth() - (5 - index));
+    return {
+      key: `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`,
+      label: new Intl.DateTimeFormat(language === "en" ? "en-US" : "ar-SA", {
+        month: "short",
+        year: "numeric",
+        calendar: "gregory"
+      }).format(month),
+      value: 0
+    };
+  });
+  const monthRowsByKey = new Map(monthRows.map(row => [row.key, row]));
+  docs.forEach(doc => {
+    const date = new Date(doc.issuedAt);
+    if (Number.isNaN(date.getTime())) return;
+    const row = monthRowsByKey.get(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`);
+    if (row) row.value += 1;
+  });
+  renderAnalyticsBarList("analytics-monthly", monthRows, formatCount);
+
+  const customers = new Map();
+  docs.forEach(doc => {
+    const name = doc.customerName || translateText("غير محدد");
+    const customer = customers.get(name) || { name, count: 0, value: 0 };
+    customer.count += 1;
+    customer.value += Number(doc.clientRate || 0);
+    customers.set(name, customer);
+  });
+  const customerRows = Array.from(customers.values())
+    .sort((a, b) => b.count - a.count || b.value - a.value)
+    .slice(0, 5)
+    .map(customer => ({
+      label: customer.name,
+      value: customer.count,
+      meta: `${formatCurrency(customer.value)} ${translateText("قيمة تعريفة العمليات")}`
+    }));
+  renderAnalyticsBarList("analytics-customers", customerRows, formatCount);
+
+  const invoiceStatusRows = [
+    { status: "ISSUED", label: "صادرة" },
+    { status: "PAID", label: "مسددة" },
+    { status: "CANCELLED", label: "ملغاة" }
+  ].map(item => {
+    const statusInvoices = invoices.filter(invoice => invoice.status === item.status);
+    return {
+      label: translateText(item.label),
+      value: statusInvoices.reduce((sum, invoice) => sum + Number(invoice.totalAmount || 0), 0),
+      meta: `${statusInvoices.length.toLocaleString("en-US")} ${translateText("فاتورة")}`
+    };
+  });
+  renderAnalyticsBarList("analytics-invoices", invoiceStatusRows, formatCurrency);
+
+  const domesticCount = docs.filter(doc => doc.tripType === "DOMESTIC").length;
+  const typeRows = [
+    { label: translateText("نقل داخلي"), value: domesticCount },
+    { label: translateText("نقل ميناء"), value: docs.length - domesticCount }
+  ];
+  renderAnalyticsBarList("analytics-types", typeRows, value => `${formatCount(value)} ${translateText("عملية")}`);
 }
 
 function renderFasahAppointmentCard(appointment) {

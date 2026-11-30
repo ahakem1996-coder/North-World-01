@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#10263f">
   <title>عَالَمُ الشَّمَالِ | إدارة النقل والحاويات</title>
   <link rel="icon" type="image/png" href="assets/north-world-logo.png">
-  <link rel="stylesheet" href="styles.css?v=20261130-3">
-  <script defer src="app.js?v=20261130-5"></script>
+  <link rel="stylesheet" href="styles.css?v=20261130-5">
+  <script defer src="app.js?v=20261130-7"></script>
 </head>
 <body>
   <section id="auth-screen" class="auth-screen">
@@ -51,6 +51,7 @@
       </a>
       <div class="sidebar-label">القائمة الرئيسية</div>
       <nav class="navigation" aria-label="القائمة الرئيسية">
+        <button class="nav-link active" data-view="dashboard"><span class="nav-icon">⌂</span>لوحة التحكم</button>
         <div class="nav-group" id="transport-nav-group">
           <button class="nav-group-toggle" type="button" data-nav-group-toggle aria-expanded="false">
             <span class="nav-icon">⇄</span><span class="nav-group-label">النقليات</span><span class="nav-group-chevron">⌄</span>
@@ -79,11 +80,11 @@
           </button>
           <div class="nav-group-items">
             <button class="nav-link" data-view="archive"><span class="nav-icon">▣</span>أرشيف الوثائق</button>
+            <button class="nav-link" data-view="analytics"><span class="nav-icon">▥</span>تحليل البيانات</button>
             <button class="nav-link" data-view="reports"><span class="nav-icon">▥</span>سجل العمليات</button>
           </div>
         </div>
         <div class="nav-standalone">
-          <button class="nav-link active" data-view="dashboard"><span class="nav-icon">⌂</span>لوحة التحكم</button>
           <button class="nav-link" data-view="fleet"><span class="nav-icon">▰</span>الأسطول والسائقون</button>
           <button class="nav-link" data-view="pdf-tools" title="أدوات PDF"><span class="nav-icon">▤</span>أدوات PDF</button>
           <button id="admin-accounts-link" class="nav-link hidden" data-view="accounts"><span class="nav-icon">♙</span>حسابات المستخدمين</button>
@@ -146,7 +147,7 @@
               <div class="integration-foot">لن تُعرض الخدمة على أنها متصلة حتى ينجح فحص الاتصال الرسمي.</div>
             </section>
           </div>
-          <section class="panel quick-panel"><div class="panel-heading"><div><h2>الوصول السريع</h2><p>ابدأ عملية أو راجع بياناتك بسرعة</p></div></div><div class="quick-actions"><button data-go="fasah"><span class="quick-icon blue">⌕</span><span><strong>استعلام عن فسح</strong><small>ابحث برقم البيان أو الحاوية</small></span><b>←</b></button><button data-go="issue"><span class="quick-icon violet">▤</span><span><strong>إصدار وثيقة</strong><small>إنشاء وثيقة نقل جديدة</small></span><b>←</b></button><button data-go="reports"><span class="quick-icon green">▥</span><span><strong>التقارير</strong><small>تصفية وتصدير العمليات</small></span><b>←</b></button></div></section>
+          <section class="panel quick-panel"><div class="panel-heading"><div><h2>الوصول السريع</h2><p>ابدأ عملية أو راجع بياناتك بسرعة</p></div></div><div class="quick-actions"><button data-go="fasah"><span class="quick-icon blue">⌕</span><span><strong>استعلام عن فسح</strong><small>ابحث برقم البيان أو الحاوية</small></span><b>←</b></button><button data-go="issue"><span class="quick-icon violet">▤</span><span><strong>إصدار وثيقة</strong><small>إنشاء وثيقة نقل جديدة</small></span><b>←</b></button><button data-go="analytics"><span class="quick-icon green">▥</span><span><strong>تحليل البيانات</strong><small>مؤشرات العمليات والفواتير</small></span><b>←</b></button></div></section>
         </section>
 
         <section class="view" id="view-fasah">
@@ -702,6 +703,38 @@
             <div class="panel-heading"><div><h2>الكشف التفصيلي</h2><p>كشف حساب مجمع للرحلات والضرائب مطابق لتقرير شركة وساع الشرق.</p></div><button id="print-detailed-statement" class="button button-primary" type="button">🖨 طباعة الكشف التفصيلي</button></div>
             <div id="detailed-statement-area" class="detailed-statement"></div>
           </section>
+        </section>
+
+        <section class="view" id="view-analytics">
+          <div class="page-heading">
+            <div><span class="eyebrow">التحليلات التشغيلية</span><h1>تحليل البيانات</h1><p>مؤشرات العمليات المسجلة وقيمة الفواتير وحركة الشركات.</p></div>
+          </div>
+          <div class="stats-grid">
+            <article class="stat-card"><div class="stat-top"><span class="stat-icon blue">▤</span><span class="stat-caption">العمليات المسجلة</span></div><div class="stat-value" id="analytics-operation-count">0</div><div class="stat-foot"><span>غير الملغاة</span><span>عملية</span></div></article>
+            <article class="stat-card"><div class="stat-top"><span class="stat-icon violet">﷼</span><span class="stat-caption">قيمة تعريفة العمليات</span></div><div class="stat-value" id="analytics-operation-value">0.00</div><div class="stat-foot"><span>قبل الضريبة</span><span>ر.س</span></div></article>
+            <article class="stat-card"><div class="stat-top"><span class="stat-icon green">🧾</span><span class="stat-caption">قيمة الفواتير النشطة</span></div><div class="stat-value" id="analytics-invoice-value">0.00</div><div class="stat-foot"><span>صادرة أو مسددة</span><span>ر.س</span></div></article>
+            <article class="stat-card"><div class="stat-top"><span class="stat-icon amber">⏳</span><span class="stat-caption">مبالغ الفواتير المستحقة</span></div><div class="stat-value" id="analytics-outstanding-value">0.00</div><div class="stat-foot"><span>فواتير غير مسددة</span><span>ر.س</span></div></article>
+          </div>
+          <div class="analytics-grid">
+            <section class="panel analytics-panel">
+              <div class="panel-heading"><div><h2>العمليات خلال آخر 6 أشهر</h2><p>حسب تاريخ إصدار الوثيقة</p></div></div>
+              <div id="analytics-monthly" class="analytics-bar-list" aria-live="polite"></div>
+            </section>
+            <section class="panel analytics-panel">
+              <div class="panel-heading"><div><h2>أكثر الشركات نشاطاً</h2><p>أعلى خمس شركات حسب عدد العمليات</p></div></div>
+              <div id="analytics-customers" class="analytics-bar-list" aria-live="polite"></div>
+            </section>
+          </div>
+          <div class="analytics-grid">
+            <section class="panel analytics-panel">
+              <div class="panel-heading"><div><h2>قيمة الفواتير حسب الحالة</h2><p>يشمل الفواتير الصادرة والمسددّة والملغاة</p></div></div>
+              <div id="analytics-invoices" class="analytics-bar-list" aria-live="polite"></div>
+            </section>
+            <section class="panel analytics-panel">
+              <div class="panel-heading"><div><h2>العمليات حسب نوع النقل</h2><p>توزيع العمليات غير الملغاة</p></div></div>
+              <div id="analytics-types" class="analytics-bar-list" aria-live="polite"></div>
+            </section>
+          </div>
         </section>
 
         <section class="view" id="view-accounts">
