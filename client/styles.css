@@ -1201,20 +1201,20 @@ html[dir="ltr"] .inv-table th {
     height: 297mm;
   }
   .inv-header {
-    padding-bottom: 4mm;
-    margin-bottom: 4mm;
+    padding-bottom: 5mm;
+    margin-bottom: 5mm;
   }
   .inv-title {
-    font-size: 15px;
-    margin-bottom: 2mm;
+    font-size: 19px;
+    margin-bottom: 3mm;
   }
   .inv-parties {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4mm;
-    padding: 3mm;
-    margin-bottom: 4mm;
-    font-size: 8px;
-    line-height: 1.3;
+    gap: 5mm;
+    padding: 4mm;
+    margin-bottom: 5mm;
+    font-size: 11px;
+    line-height: 1.45;
   }
   .inv-party {
     min-width: 0;
@@ -1222,71 +1222,70 @@ html[dir="ltr"] .inv-table th {
     overflow-wrap: anywhere;
   }
   .party-title {
-    font-size: 7px;
-    margin-bottom: 1mm;
+    font-size: 10px;
+    margin-bottom: 1.5mm;
   }
   .party-name {
-    font-size: 9px;
-    margin-bottom: 1mm;
+    font-size: 12px;
+    margin-bottom: 1.5mm;
   }
   .inv-table {
     width: 100%;
     table-layout: fixed;
-    margin-bottom: 4mm;
-    font-size: 8px;
+    margin-bottom: 5mm;
+    font-size: 11.5px;
   }
   .inv-table th {
-    padding: 1.5mm 0.6mm;
-    font-size: 7px;
-    line-height: 1.15;
+    padding: 2mm 1mm;
+    font-size: 10px;
+    line-height: 1.25;
     overflow-wrap: anywhere;
   }
   .inv-th-en {
-    font-size: 6px;
+    font-size: 7.5px;
   }
   .inv-table td {
-    padding: 1mm 0.6mm;
-    font-size: 8px;
-    line-height: 1.2;
+    padding: 2mm 1mm;
+    font-size: 11.5px;
+    line-height: 1.35;
   }
   .inv-table .inv-number {
-    font-size: 7.5px;
-    letter-spacing: -0.15px;
-  }
-  .inv-totals-box {
-    margin-bottom: 4mm;
-  }
-  .inv-totals-table {
-    width: 90mm;
-  }
-  .inv-totals-table td {
-    padding: 1mm 2mm;
-    font-size: 8px;
-  }
-  .inv-totals-table tr.grand-total td {
     font-size: 10px;
   }
+  .inv-totals-box {
+    margin-bottom: 5mm;
+  }
+  .inv-totals-table {
+    width: 100mm;
+  }
+  .inv-totals-table td {
+    padding: 1.8mm 2.5mm;
+    font-size: 11px;
+  }
+  .inv-totals-table tr.grand-total td {
+    font-size: 13px;
+  }
   .inv-qr-block {
-    width: 28mm;
-    margin-left: 4mm;
-    font-size: 7px;
+    width: 30mm;
+    margin-left: 5mm;
+    font-size: 9px;
   }
   .inv-qr-image,
   .inv-qr-placeholder {
-    width: 22mm;
-    height: 22mm;
-    margin-bottom: 1mm;
+    width: 24mm;
+    height: 24mm;
+    margin-bottom: 1.5mm;
   }
   .inv-footer {
-    padding-top: 3mm;
-    font-size: 7px;
-    line-height: 1.3;
+    padding-top: 4mm;
+    font-size: 10px;
+    line-height: 1.45;
   }
   .inv-signature-block {
-    width: 35mm;
+    width: 38mm;
   }
   .inv-signature-line {
-    height: 12mm;
+    height: 15mm;
   }
   .statement-sheet {
     min-height: 0;
