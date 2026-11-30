@@ -23,6 +23,7 @@ const TRANSLATIONS = Object.freeze({
   "الفواتير وحسابات الشركات": "Invoices & Company Accounts",
   "إنشاء فاتورة جديدة": "Create New Invoice",
   "إصدار فاتورة جديدة": "Issue New Invoice",
+  "لا توجد شركات مسجلة": "No companies are registered",
   "رحلة نقل داخلي جديدة": "New Domestic Trip",
   "بيانات الرحلة والنقل الداخلي": "Domestic Trip Details",
   "حفظ وإرسال الطلب للسائق": "Save and Send Request to Driver",
@@ -4732,21 +4733,26 @@ function renderInvoices(query = "") {
 function populateInvoiceWizardCustomers() {
   const select = $("#invoice-wizard-customer");
   if (!select) return;
-  const customersWithUnbilled = new Set();
+  const customerNames = new Set(
+    (state.customers || [])
+      .map(customer => customer.name)
+      .filter(Boolean)
+  );
   state.docs.forEach(doc => {
-    if (doc.billingStatus === "UNBILLED" && !doc.cancelledAt && doc.customerName) {
-      customersWithUnbilled.add(doc.customerName);
-    }
+    if (doc.customerName) customerNames.add(doc.customerName);
   });
 
   const selectedVal = select.value;
+  const options = Array.from(customerNames).sort((a, b) => a.localeCompare(b, "ar")).map(name => {
+    const count = state.docs.filter(d =>
+      d.customerName === name && d.billingStatus === "UNBILLED" && !d.cancelledAt
+    ).length;
+    return `<option value="${escapeHtml(name)}">${escapeHtml(name)} (${count} رحلات غير مفوترة)</option>`;
+  });
   select.innerHTML = `<option value="">${translateText("-- اختر الشركة لعرض رحلاتها --")}</option>` +
-    Array.from(customersWithUnbilled).sort().map(name => {
-      const count = state.docs.filter(d => d.customerName === name && d.billingStatus === "UNBILLED" && !d.cancelledAt).length;
-      return `<option value="${escapeHtml(name)}">${escapeHtml(name)} (${count} رحلات غير مفوترة)</option>`;
-    }).join("");
+    (options.join("") || `<option value="" disabled>${translateText("لا توجد شركات مسجلة")}</option>`);
 
-  if (selectedVal && customersWithUnbilled.has(selectedVal)) {
+  if (selectedVal && customerNames.has(selectedVal)) {
     select.value = selectedVal;
   }
 }
