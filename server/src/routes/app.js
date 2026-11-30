@@ -1581,11 +1581,10 @@ router.post("/trips", requireAdmin, async (req, res) => {
       where: {
         id: parsed.data.driverId,
         isActive: true,
-        deletedAt: null,
-        user: { is: { role: "DRIVER", isActive: true, deletedAt: null } }
+        deletedAt: null
       }
     });
-    if (!driver) throw Object.assign(new Error("driver_account_required"), { statusCode: 409, publicCode: "driver_account_required" });
+    if (!driver) throw Object.assign(new Error("active_driver_required"), { statusCode: 409, publicCode: "active_driver_required" });
 
     const customer = await tx.customer.upsert({
       where: { name: parsed.data.customerName },

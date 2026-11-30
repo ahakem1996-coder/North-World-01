@@ -291,8 +291,9 @@ const TRANSLATIONS = Object.freeze({
   "اختر النوع": "Select type",
   "اختر حالة الفسح": "Select clearance status",
   "استخدام بيانات الموعد للرحلة": "Use Appointment for Trip",
-  "رقم جوال التذكرة لا يطابق سائقاً نشطاً واحداً لديه حساب في النظام.": "The ticket phone does not match exactly one active driver with an account.",
-  "رقم الجوال في موعد الفسح لا يطابق سائقاً نشطاً واحداً لديه حساب في النظام.": "The appointment phone does not match exactly one active driver with an account.",
+  "رقم جوال التذكرة لا يطابق سائقاً نشطاً واحداً مسجلاً في النظام.": "The ticket phone does not match exactly one active driver registered in the system.",
+  "رقم الجوال في موعد الفسح لا يطابق سائقاً نشطاً واحداً مسجلاً في النظام.": "The appointment phone does not match exactly one active driver registered in the system.",
+  "هذا السائق لا يملك حساباً مفعّلاً. يمكن إسناد الرحلة له، لكنه لن يستطيع الدخول إلى بوابة السائق أو قبول الرحلة إلكترونياً حتى يُنشأ له حساب.": "This driver does not have an active account. The trip can be assigned, but they will not be able to sign in to the driver portal or accept it electronically until an account is created.",
   "تم مطابقة السائق، لكن لا توجد شاحنة متاحة مرتبطة به.": "The driver matched, but no available truck is assigned to them.",
   "تم اختيار السائق تلقائياً بناءً على رقم الجوال في موعد الفسح.": "The driver was selected automatically using the phone number on the Fasah appointment.",
   "لم يُعثر على موعد فسح مطابق للبيان والحاوية. اختر السائق يدوياً.": "No Fasah appointment matched this declaration and container. Select the driver manually.",
@@ -382,7 +383,7 @@ const TRANSLATIONS = Object.freeze({
   "تم تنزيل نموذج Excel.": "Excel template downloaded.",
   "لا توجد شاحنة متاحة مرتبطة بهذا السائق. عيّن شاحنة متاحة من شاشة الأسطول.": "No available truck is assigned to this driver. Assign an available truck in Fleet.",
   "توجد أكثر من شاحنة متاحة مرتبطة بهذا السائق. اختر الشاحنة يدوياً.": "More than one available truck is assigned to this driver. Select a truck manually.",
-  "الشاحنة المحددة لا ترتبط بسائق نشط له حساب. حدّث تعيين السائق من شاشة الأسطول.": "The selected truck is not assigned to an active driver with an account. Update its driver assignment in Fleet.",
+  "الشاحنة المحددة لا ترتبط بسائق نشط. حدّث تعيين السائق من شاشة الأسطول.": "The selected truck is not assigned to an active driver. Update its driver assignment in Fleet.",
   "متابعة الأسطول": "Fleet Tracking",
   "تابع الرحلات بعد قبول السائق وتحديث مراحلها. لا تعرض هذه الشاشة موقع GPS مباشراً.": "Track trips after the driver accepts them and records stage updates. This screen does not show live GPS location.",
   "تحديث الآن": "Refresh now",
@@ -853,7 +854,7 @@ const TRANSLATIONS = Object.freeze({
   "معلومات الطلب": "Request Details",
   "طلب جديد من الإدارة": "New request from the administration",
   "طلب جديد": "New Request",
-  "لا يوجد حساب": "No account",
+  "لا يوجد حساب نشط": "No active account",
   "بانتظار قبولك": "Awaiting your acceptance",
   "بانتظار قبول السائق": "Awaiting Driver Acceptance",
   "بانتظار القبول": "Awaiting Acceptance",
@@ -2592,7 +2593,7 @@ function matchIssueDriverFromAppointment(appointment) {
   const phone = normalizePhoneNumber(appointment.driverMobileNumber);
   if (!phone) return "unmatched";
   const matches = state.drivers.filter(driver =>
-    !driver.deletedAt && driver.isActive && hasActiveDriverAccount(driver.id) &&
+    !driver.deletedAt && driver.isActive &&
     normalizePhoneNumber(driver.phone) === phone
   );
   if (matches.length !== 1) return "unmatched";
@@ -2650,7 +2651,7 @@ function prepareTripFromFasahAppointment(id) {
     const driverMatch = matchIssueDriverFromAppointment(appointment);
     if (driverMatch === "matched") showToast("تم مطابقة رقم الجوال مع السائق المسجل.");
     else if (driverMatch === "no_available_truck") showToast("تم مطابقة السائق، لكن لا توجد شاحنة متاحة مرتبطة به.", true);
-    else showToast("رقم جوال التذكرة لا يطابق سائقاً نشطاً واحداً لديه حساب في النظام.", true);
+    else showToast("رقم جوال التذكرة لا يطابق سائقاً نشطاً واحداً مسجلاً في النظام.", true);
     return;
   }
 
@@ -2792,7 +2793,7 @@ async function matchIssueDriverToSelectedClearance() {
   } else if (result === "no_available_truck") {
     showToast("تمت مطابقة السائق، لكن لا توجد شاحنة متاحة مرتبطة به.", true);
   } else {
-    showToast("رقم الجوال في موعد الفسح لا يطابق سائقاً نشطاً واحداً لديه حساب في النظام.", true);
+    showToast("رقم الجوال في موعد الفسح لا يطابق سائقاً نشطاً واحداً مسجلاً في النظام.", true);
   }
 }
 
@@ -2816,9 +2817,9 @@ function populateIssueOptions(selectedId = "") {
     hasAccount: hasActiveDriverAccount(item.id)
   }));
   driverSelect.innerHTML = `<option value="">اختر السائق</option>` + availableDrivers.map(item =>
-    `<option value="${escapeHtml(item.id)}" ${item.hasAccount ? "" : "disabled"}>${escapeHtml(item.name)}${item.hasAccount ? "" : " — لا يوجد حساب"}</option>`
+    `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}${item.hasAccount ? "" : " — لا يوجد حساب نشط"}</option>`
   ).join("");
-  if (availableDrivers.some(item => item.id === currentDriver && item.hasAccount)) driverSelect.value = currentDriver;
+  if (availableDrivers.some(item => item.id === currentDriver)) driverSelect.value = currentDriver;
   if (truckSelect.value) syncIssueTruckDriver("truck", false);
   else if (driverSelect.value) syncIssueTruckDriver("driver", false);
   if (!$("#issue-return-date").value) $("#issue-return-date").value = dateOffset(5);
@@ -2835,7 +2836,10 @@ function renderSelectedDriverContact() {
     return;
   }
   container.classList.remove("hidden");
-  container.innerHTML = `${translateText("جوال السائق")}: <strong>${escapeHtml(driver.phone || "—")}</strong>`;
+  const accountWarning = hasActiveDriverAccount(driver.id)
+    ? ""
+    : `<p class="issue-driver-account-warning">${translateText("هذا السائق لا يملك حساباً مفعّلاً. يمكن إسناد الرحلة له، لكنه لن يستطيع الدخول إلى بوابة السائق أو قبول الرحلة إلكترونياً حتى يُنشأ له حساب.")}</p>`;
+  container.innerHTML = `${translateText("جوال السائق")}: <strong>${escapeHtml(driver.phone || "—")}</strong>${accountWarning}`;
 }
 
 function syncIssueTruckDriver(source, notify = true) {
@@ -2850,13 +2854,12 @@ function syncIssueTruckDriver(source, notify = true) {
   if (source === "truck") {
     const truck = availableTrucks.find(item => item.id === truckSelect.value);
     const driver = truck && state.drivers.find(item =>
-      item.id === truck.driverId && !item.deletedAt && item.isActive &&
-      hasActiveDriverAccount(item.id)
+      item.id === truck.driverId && !item.deletedAt && item.isActive
     );
     driverSelect.value = driver?.id || "";
     renderSelectedDriverContact();
     if (truck && !driver && notify) {
-      showToast("الشاحنة المحددة لا ترتبط بسائق نشط له حساب. حدّث تعيين السائق من شاشة الأسطول.", true);
+      showToast("الشاحنة المحددة لا ترتبط بسائق نشط. حدّث تعيين السائق من شاشة الأسطول.", true);
     }
     return;
   }
@@ -3887,9 +3890,6 @@ async function issueDocument(event) {
   if (state.docs.some(doc => doc.clearanceId === clearance.id)) return showToast("سبق إصدار وثيقة لهذا البيان.", true);
   if (!truck || truck.status !== "AVAILABLE") return showToast("اختر شاحنة متاحة.", true);
   if (!driver || !driver.isActive) return showToast("اختر سائقاً نشطاً.", true);
-  if (!state.accounts.some(account => account.role === "DRIVER" && account.driverId === driver.id && !account.deletedAt)) {
-    return showToast("أنشئ حساباً للسائق المحدد قبل تعيين رحلة له.", true);
-  }
   if (!customerName || !destination) return showToast("أكمل اسم الشركة ووجهة التسليم.", true);
   if (Boolean(manualDocumentNumber) !== Boolean(manualDocumentDate)) {
     return showToast("أدخل رقم الوثيقة وتاريخها معاً أو اتركهما فارغين.", true);
@@ -4169,7 +4169,7 @@ async function handleClearanceSubmit(event) {
       const driverMatch = matchIssueDriverFromAppointment(matchedAppointment);
       if (driverMatch === "matched") showToast("تم حفظ بيانات الحاوية من الموعد، ومطابقة جوال السائق.");
       else if (driverMatch === "no_available_truck") showToast("تم مطابقة السائق، لكن لا توجد شاحنة متاحة مرتبطة به.", true);
-      else showToast("رقم جوال التذكرة لا يطابق سائقاً نشطاً واحداً لديه حساب في النظام.", true);
+      else showToast("رقم جوال التذكرة لا يطابق سائقاً نشطاً واحداً مسجلاً في النظام.", true);
       return;
     }
     showToast(isEditing
@@ -5194,6 +5194,41 @@ function handleGenerateSelectedInvoice() {
     : handleGenerateInvoice();
 }
 
+function paginateInvoiceForPrinting(printCopy) {
+  const firstSheet = printCopy.querySelector(".inv-print-sheet");
+  const invoiceTable = firstSheet?.querySelector(".inv-table");
+  const rows = Array.from(invoiceTable?.tBodies[0]?.rows || []);
+  const rowsPerPage = 10;
+  if (!firstSheet || !invoiceTable || rows.length <= rowsPerPage) return;
+
+  const background = firstSheet.querySelector(".stationery-background");
+  const header = firstSheet.querySelector(".inv-header");
+  const parties = firstSheet.querySelector(".inv-parties");
+  const totals = firstSheet.querySelector(".inv-totals-box");
+  const footer = firstSheet.querySelector(".inv-footer");
+  const pages = [];
+
+  for (let start = 0; start < rows.length; start += rowsPerPage) {
+    const end = Math.min(start + rowsPerPage, rows.length);
+    const page = firstSheet.cloneNode(false);
+    if (background) page.appendChild(background.cloneNode(true));
+    if (header) page.appendChild(header.cloneNode(true));
+    if (start === 0 && parties) page.appendChild(parties.cloneNode(true));
+
+    const pageTable = invoiceTable.cloneNode(true);
+    pageTable.tBodies[0].replaceChildren(...rows.slice(start, end).map(row => row.cloneNode(true)));
+    page.appendChild(pageTable);
+
+    if (end === rows.length) {
+      if (totals) page.appendChild(totals.cloneNode(true));
+      if (footer) page.appendChild(footer.cloneNode(true));
+    }
+    pages.push(page);
+  }
+
+  printCopy.replaceChildren(...pages);
+}
+
 function openPrintableInvoice(invoiceId) {
   const inv = (state.invoices || []).find(i => i.id === invoiceId);
   if (!inv) return showToast("تعذر العثور على الفاتورة.", true);
@@ -5732,6 +5767,7 @@ function init() {
     const printCopy = $("#printable-invoice-print-copy");
     if (printCopy && modalArea) printCopy.innerHTML = modalArea.innerHTML;
     const printInvoice = () => {
+      if (printCopy) paginateInvoiceForPrinting(printCopy);
       document.body.classList.add("printing-invoice");
       window.requestAnimationFrame(() => window.print());
     };

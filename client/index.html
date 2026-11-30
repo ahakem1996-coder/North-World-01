@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#10263f">
   <title>عَالَمُ الشَّمَالِ | إدارة النقل والحاويات</title>
   <link rel="icon" type="image/png" href="assets/north-world-logo.png">
-  <link rel="stylesheet" href="styles.css?v=20261130-13">
-  <script defer src="app.js?v=20261130-9"></script>
+  <link rel="stylesheet" href="styles.css?v=20261130-15">
+  <script defer src="app.js?v=20261130-11"></script>
 </head>
 <body>
   <section id="auth-screen" class="auth-screen">
@@ -248,7 +248,7 @@
               <div class="form-grid">
                 <label class="field">الشاحنة<select id="issue-truck" required></select></label>
                 <label class="field">السائق<select id="issue-driver" required></select></label>
-                <div id="issue-driver-contact" class="selected-clearance full-field hidden"></div>
+                <div id="issue-driver-contact" class="selected-clearance full-field hidden" role="status" aria-live="polite"></div>
                 <label class="field">الشركة المستلمة<input id="issue-customer" required placeholder="مثال: شركة العميل" list="customer-list"></label>
                 <label class="field">وجهة التسليم<input id="issue-destination" required placeholder="المدينة أو المستودع"></label>
                 <label class="field">موعد إعادة الحاوية الفارغة<input id="issue-return-date" type="date"></label>
