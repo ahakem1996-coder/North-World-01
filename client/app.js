@@ -5288,9 +5288,15 @@ function openPrintableInvoice(invoiceId) {
     </div>
 
     <table class="inv-table">
+      <colgroup>
+        <col class="inv-col-index"><col class="inv-col-description"><col class="inv-col-route">
+        <col class="inv-col-unit"><col class="inv-col-quantity"><col class="inv-col-price">
+        <col class="inv-col-subtotal"><col class="inv-col-tax-rate"><col class="inv-col-tax-amount">
+        <col class="inv-col-total">
+      </colgroup>
       <thead>
         <tr>
-          <th style="width: 40px; text-align: center;">#</th>
+          <th style="text-align: center;">#</th>
           <th><span class="inv-th-ar">الوصف</span><span class="inv-th-en">Description</span></th>
           <th><span class="inv-th-ar">من - إلى</span><span class="inv-th-en">FROM - TO</span></th>
           <th><span class="inv-th-ar">الوحدة</span><span class="inv-th-en">Unit</span></th>
