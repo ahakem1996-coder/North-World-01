@@ -7,7 +7,7 @@
   <title>عَالَمُ الشَّمَالِ | إدارة النقل والحاويات</title>
   <link rel="icon" type="image/png" href="assets/north-world-logo.png">
   <link rel="stylesheet" href="styles.css?v=20261130-3">
-  <script defer src="app.js?v=20261130-4"></script>
+  <script defer src="app.js?v=20261130-5"></script>
 </head>
 <body>
   <section id="auth-screen" class="auth-screen">
@@ -466,7 +466,7 @@
             <div class="invoice-wizard-body">
               <div class="filters-grid">
                 <label class="field">اختر الشركة<select id="invoice-wizard-customer"><option value="">-- اختر الشركة لعرض رحلاتها --</option></select></label>
-                <label class="field">نسبة الضريبة (%)<input id="invoice-wizard-tax-rate" type="number" min="0" max="100" step="1" value="15"></label>
+                <label id="invoice-tax-rate-field" class="field">نسبة الضريبة (%)<input id="invoice-wizard-tax-rate" type="number" min="0" max="100" step="1" value="15"></label>
                 <label class="field">رقم الفاتورة المخصص (اختياري)<input id="invoice-wizard-number" placeholder="تلقائي: INV-YYYY-XXXX"></label>
                 <label class="field">ملاحظات الفاتورة<input id="invoice-wizard-notes" placeholder="شروط الدفع أو تعليمات"></label>
               </div>
@@ -503,9 +503,9 @@
                 <div class="panel-heading">
                   <div>
                     <h3>عمليات الفاتورة من Excel</h3>
-                    <p>ارفع ملفاً يحتوي وصف العملية والمبلغ قبل الضريبة لكل عملية.</p>
+                    <p>ارفع ملفاً بأعمدة الفاتورة. أدخل بيانات العملية الأساسية، وسيحسب النظام الإجماليات والضريبة.</p>
                   </div>
-                  <button id="download-manual-invoice-template" class="button button-light" type="button">تنزيل نموذج العمليات والمبالغ</button>
+                  <button id="download-manual-invoice-template" class="button button-light" type="button">تنزيل نموذج الفاتورة اليدوية</button>
                 </div>
                 <div class="invoice-manual-upload">
                   <label class="field">ملف Excel للعمليات (.xlsx)<input id="manual-invoice-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
@@ -513,8 +513,13 @@
                 </div>
                 <div class="table-scroll">
                   <table>
-                    <thead><tr><th>#</th><th>العملية</th><th>المبلغ قبل الضريبة (ريال)</th></tr></thead>
-                    <tbody id="manual-invoice-rows"><tr><td colspan="3" class="empty-cell">ارفع ملف Excel لمعاينة العمليات</td></tr></tbody>
+                    <thead>
+                      <tr>
+                        <th>#</th><th>الوصف</th><th>من - إلى</th><th>الوحدة</th><th>الكمية</th>
+                        <th>السعر</th><th>الإجمالي قبل الضريبة</th><th>نسبة الضريبة</th><th>مبلغ الضريبة</th><th>الإجمالي</th>
+                      </tr>
+                    </thead>
+                    <tbody id="manual-invoice-rows"><tr><td colspan="10" class="empty-cell">ارفع ملف Excel لمعاينة العمليات</td></tr></tbody>
                   </table>
                 </div>
               </div>

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   manualClearanceSchema,
   manualDocumentReferenceSchema,
-  manualInvoiceLineItemSchema
+  manualInvoiceLineItemSchema,
+  calculateManualInvoiceTotals
 } from "../src/utils/manual-input.js";
 
 const clearanceInput = {
@@ -72,21 +73,32 @@ test("manual transport document number and date must be entered together", () =>
   }).success, false);
 });
 
-test("manual invoice lines require a description and a positive amount with two decimals at most", () => {
-  assert.equal(manualInvoiceLineItemSchema.safeParse({
+test("manual invoice lines require invoice columns and valid positive numeric values", () => {
+  const line = {
     description: "نقل حاوية",
-    amount: "1250.75"
-  }).success, true);
-  assert.equal(manualInvoiceLineItemSchema.safeParse({
-    description: " ",
-    amount: "1250"
-  }).success, false);
-  assert.equal(manualInvoiceLineItemSchema.safeParse({
+    fromTo: "الرياض - الدمام",
+    unit: "رحلة",
+    quantity: "2",
+    unitPrice: "1250.75",
+    taxRate: "15"
+  };
+  assert.equal(manualInvoiceLineItemSchema.safeParse(line).success, true);
+  assert.equal(manualInvoiceLineItemSchema.safeParse({ ...line, quantity: "0" }).success, false);
+  assert.equal(manualInvoiceLineItemSchema.safeParse({ ...line, unitPrice: "1250.999" }).success, false);
+  assert.equal(manualInvoiceLineItemSchema.safeParse({ ...line, taxRate: "101" }).success, false);
+});
+
+test("manual invoice totals calculate quantity, per-line VAT, and final amount in cents", () => {
+  const totals = calculateManualInvoiceTotals([{
     description: "نقل حاوية",
-    amount: "0"
-  }).success, false);
-  assert.equal(manualInvoiceLineItemSchema.safeParse({
-    description: "نقل حاوية",
-    amount: "1250.999"
-  }).success, false);
+    fromTo: "الرياض - الدمام",
+    unit: "رحلة",
+    quantity: "2",
+    unitPrice: "10.50",
+    taxRate: "15"
+  }]);
+
+  assert.equal(totals.subtotal, "21.00");
+  assert.equal(totals.taxAmount, "3.15");
+  assert.equal(totals.totalAmount, "24.15");
 });

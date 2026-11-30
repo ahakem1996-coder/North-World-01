@@ -15,7 +15,8 @@ import {
   hasCompleteManualDocumentReference,
   manualClearanceSchema,
   manualDocumentReferenceFields,
-  manualInvoiceLineItemSchema,
+  calculateManualInvoiceTotals,
+  manualInvoiceImportRowSchema,
   manualInvoiceSchema
 } from "../utils/manual-input.js";
 import { resolveSoftDeletedRecord } from "../utils/soft-delete.js";
@@ -103,8 +104,16 @@ const TRUCK_IMPORT_COLUMNS = [
   { key: "driverNationalId", required: false, headers: ["رقم هوية السائق (اختياري)", "رقم هوية السائق", "driver national id", "driverNationalId"] }
 ];
 const MANUAL_INVOICE_COLUMNS = [
-  { key: "description", required: true, headers: ["العملية", "وصف العملية", "الوصف", "operation", "description"] },
-  { key: "amount", required: true, headers: ["المبلغ قبل الضريبة (ريال)", "المبلغ قبل الضريبة", "المبلغ", "amount"] }
+  { key: "rowNumber", required: true, headers: ["#", "الرقم", "no"] },
+  { key: "description", required: true, headers: ["الوصف", "العملية", "وصف العملية", "description", "operation"] },
+  { key: "fromTo", required: true, headers: ["من - إلى", "من الى", "from - to", "from to", "route"] },
+  { key: "unit", required: true, headers: ["الوحدة", "unit"] },
+  { key: "quantity", required: true, headers: ["الكمية", "qty", "quantity"] },
+  { key: "unitPrice", required: true, headers: ["السعر", "price", "unit price"] },
+  { key: "amount", required: true, headers: ["الإجمالي قبل الضريبة", "الإجمالي قبل الضريبة (ريال)", "total excl. vat"] },
+  { key: "taxRate", required: true, headers: ["نسبة الضريبة", "vat %", "tax rate"] },
+  { key: "taxAmount", required: true, headers: ["مبلغ الضريبة", "مبلغ الضريبة (ريال)", "vat amount"] },
+  { key: "totalAmount", required: true, headers: ["الإجمالي", "total"] }
 ];
 const MAX_INVOICE_AMOUNT_CENTS = 999999999999;
 const driverImportRowSchema = z.object({
@@ -421,7 +430,14 @@ function mapInvoice(inv) {
     lineItemCount: inv.lineItems ? inv.lineItems.length : 0,
     lineItems: (inv.lineItems || []).map(item => ({
       description: item.description,
-      amount: item.amount.toString()
+      fromTo: item.fromTo || "",
+      unit: item.unit,
+      quantity: item.quantity.toString(),
+      unitPrice: item.unitPrice.toString(),
+      amount: item.amount.toString(),
+      taxRate: item.taxRate.toString(),
+      taxAmount: item.taxAmount.toString(),
+      totalAmount: item.totalAmount.toString()
     })),
     trips: (inv.trips || []).map(mapTrip),
     createdAt: inv.createdAt.toISOString()
@@ -744,16 +760,20 @@ router.get("/import-templates/:type", requireAdmin, async (req, res) => {
   worksheet.columns = columns.map(column => ({
     header: column.headers[0],
     key: column.key,
-    width: column.key === "description" ? 48 : column.key === "name" ? 28 : 24,
+    width: type === "manual-invoice"
+      ? ({ rowNumber: 8, description: 34, fromTo: 28, unit: 14, quantity: 12, unitPrice: 16, amount: 20, taxRate: 14, taxAmount: 18, totalAmount: 18 }[column.key] || 18)
+      : column.key === "description" ? 48 : column.key === "name" ? 28 : 24,
     style: { numFmt: "@" }
   }));
   worksheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
   worksheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF173B5E" } };
   if (type === "manual-invoice") {
-    worksheet.getColumn(2).numFmt = "0.00";
+    for (const [key, format] of [["quantity", "0.###"], ["unitPrice", "0.00"], ["amount", "0.00"], ["taxRate", '0.##"%"'], ["taxAmount", "0.00"], ["totalAmount", "0.00"]]) {
+      worksheet.getColumn(columns.findIndex(column => column.key === key) + 1).numFmt = format;
+    }
     worksheet.addRows([
-      { description: "عملية نقل خارج النظام", amount: 1200 },
-      { description: "خدمة إضافية", amount: 250 }
+      { description: "نقل حاوية", fromTo: "الرياض - الدمام", unit: "رحلة", quantity: 1, unitPrice: 1200, taxRate: 15 },
+      { description: "خدمة إضافية", fromTo: "الرياض - جدة", unit: "خدمة", quantity: 1, unitPrice: 250, taxRate: 15 }
     ]);
   }
   const instructions = workbook.addWorksheet("تعليمات");
@@ -763,8 +783,8 @@ router.get("/import-templates/:type", requireAdmin, async (req, res) => {
     ["استخدم الورقة الأولى لإدخال البيانات، واترك صف العناوين كما هو."],
     ["ارفع ملف بصيغة .xlsx، والحد الأقصى 500 صف و3 MB."],
     ...(type === "manual-invoice"
-      ? [["أدخل وصف كل عملية ومبلغها قبل الضريبة؛ احذف صفوف الأمثلة قبل رفع الملف."],
-        ["المبلغ يجب أن يكون رقماً موجباً وبحد أقصى منزلتين عشريتين."]]
+      ? [["أدخل الوصف، والمسار، والوحدة، والكمية، والسعر ونسبة الضريبة كرقم مثل 15. يحسب النظام الإجمالي قبل الضريبة ومبلغ الضريبة والإجمالي."],
+        ["عمود # تلقائي؛ اترك أعمدة الإجماليات فارغة واحذف صفوف الأمثلة قبل رفع الملف."]]
       : type === "drivers"
       ? [["جميع حقول السائق مطلوبة. يجب أن يكون رقم الهوية ورقم جواز السفر غير مستخدمين مسبقاً."]]
       : [["رقم هوية السائق اختياري؛ عند إدخاله يجب أن يطابق هوية سائق نشط مسجل بالنظام."],
@@ -2025,33 +2045,41 @@ router.get("/invoices", requireAdmin, async (req, res) => {
 });
 
 router.post("/invoices/manual/preview", requireAdmin, async (req, res) => {
-  const rows = await loadImportWorkbook(req.body, MANUAL_INVOICE_COLUMNS, manualInvoiceLineItemSchema);
-  const items = rows.map(row => row.data);
-  const subtotalCents = items.reduce((sum, item) => sum + Math.round(Number(item.amount) * 100), 0);
-  if (!Number.isSafeInteger(subtotalCents) || subtotalCents > MAX_INVOICE_AMOUNT_CENTS) {
+  const rows = await loadImportWorkbook(req.body, MANUAL_INVOICE_COLUMNS, manualInvoiceImportRowSchema);
+  const totals = calculateManualInvoiceTotals(rows.map(row => row.data));
+  if (totals.items.some(item => item.amount === "0.00")) {
+    throw importFailure("import_validation_failed", 422, rows
+      .filter((row, index) => totals.items[index].amount === "0.00")
+      .map(row => ({ row: row.row, code: "amount_too_small" })));
+  }
+  if (totals.subtotalCents > BigInt(MAX_INVOICE_AMOUNT_CENTS) ||
+      totals.totalAmountCents > BigInt(MAX_INVOICE_AMOUNT_CENTS)) {
     throw importFailure("invoice_amount_too_large", 400);
   }
-  res.json({ items, subtotal: (subtotalCents / 100).toFixed(2) });
+  res.json({
+    items: totals.items,
+    subtotal: totals.subtotal,
+    taxAmount: totals.taxAmount,
+    totalAmount: totals.totalAmount
+  });
 });
 
 router.post("/invoices/manual", requireAdmin, async (req, res) => {
   const parsed = manualInvoiceSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "invalid_manual_invoice_input" });
 
-  const subtotalCents = parsed.data.items.reduce((sum, item) => sum + Math.round(Number(item.amount) * 100), 0);
-  if (!Number.isSafeInteger(subtotalCents) || subtotalCents > MAX_INVOICE_AMOUNT_CENTS) {
+  const totals = calculateManualInvoiceTotals(parsed.data.items);
+  if (totals.items.some(item => item.amount === "0.00")) {
+    return res.status(400).json({ error: "invalid_manual_invoice_input" });
+  }
+  if (totals.subtotalCents > BigInt(MAX_INVOICE_AMOUNT_CENTS) ||
+      totals.totalAmountCents > BigInt(MAX_INVOICE_AMOUNT_CENTS)) {
     return res.status(400).json({ error: "invoice_amount_too_large" });
   }
-  const subtotal = subtotalCents / 100;
-  const taxRate = parsed.data.taxRate;
-  const taxAmountCents = parsed.data.items.reduce((sum, item) =>
-    sum + Math.round(Math.round(Number(item.amount) * 100) * taxRate / 100), 0);
-  const totalAmountCents = subtotalCents + taxAmountCents;
-  if (totalAmountCents > MAX_INVOICE_AMOUNT_CENTS) {
-    return res.status(400).json({ error: "invoice_amount_too_large" });
-  }
-  const taxAmount = taxAmountCents / 100;
-  const totalAmount = totalAmountCents / 100;
+  const subtotal = Number(totals.subtotal);
+  const taxAmount = Number(totals.taxAmount);
+  const totalAmount = Number(totals.totalAmount);
+  const taxRate = subtotal ? Number((taxAmount / subtotal * 100).toFixed(2)) : 0;
 
   const invoice = await prisma.$transaction(async tx => {
     const customer = await tx.customer.upsert({
@@ -2076,9 +2104,16 @@ router.post("/invoices/manual", requireAdmin, async (req, res) => {
         totalAmount,
         notes: parsed.data.notes || null,
         lineItems: {
-          create: parsed.data.items.map(item => ({
+          create: totals.items.map(item => ({
             description: item.description,
-            amount: item.amount
+            fromTo: item.fromTo || null,
+            unit: item.unit,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            amount: item.amount,
+            taxRate: item.taxRate,
+            taxAmount: item.taxAmount,
+            totalAmount: item.totalAmount
           }))
         }
       },

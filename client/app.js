@@ -27,13 +27,23 @@ const TRANSLATIONS = Object.freeze({
   "إصدار فاتورة يدوية من Excel": "Issue Manual Invoice from Excel",
   "اختر الشركة وأدخل بيانات ملف العمليات": "Select the company and upload the operations file",
   "عمليات الفاتورة من Excel": "Invoice Operations from Excel",
-  "ارفع ملفاً يحتوي وصف العملية والمبلغ قبل الضريبة لكل عملية.": "Upload a file with each operation description and its amount before VAT.",
-  "تنزيل نموذج العمليات والمبالغ": "Download Operations & Amounts Template",
+  "ارفع ملفاً بأعمدة الفاتورة. أدخل بيانات العملية الأساسية، وسيحسب النظام الإجماليات والضريبة.": "Upload an invoice-columns file. Enter the operation details and the system will calculate the totals and VAT.",
+  "تنزيل نموذج الفاتورة اليدوية": "Download Manual Invoice Template",
   "ملف Excel للعمليات (.xlsx)": "Operations Excel File (.xlsx)",
   "استخدم ورقة Excel الأولى، وبحد أقصى 500 عملية و3 MB.": "Use the first Excel worksheet, up to 500 operations and 3 MB.",
   "ارفع ملف Excel لمعاينة العمليات": "Upload an Excel file to preview operations",
   "عملية": "Operation",
-  "المبلغ قبل الضريبة (ريال)": "Amount before VAT (SAR)",
+  "الوصف": "Description",
+  "من - إلى": "FROM - TO",
+  "الوحدة": "Unit",
+  "الكمية": "Quantity",
+  "السعر": "Price",
+  "الإجمالي قبل الضريبة": "Total Excl. VAT",
+  "نسبة الضريبة": "VAT %",
+  "مبلغ الضريبة": "VAT Amount",
+  "الإجمالي": "Total",
+  "عمود # تلقائي؛ اترك أعمدة الإجماليات فارغة واحذف صفوف الأمثلة قبل رفع الملف.": "The # column is automatic; leave calculated totals blank and remove example rows before uploading.",
+  "أدخل الوصف، والمسار، والوحدة، والكمية، والسعر ونسبة الضريبة كرقم مثل 15. يحسب النظام الإجمالي قبل الضريبة ومبلغ الضريبة والإجمالي.": "Enter description, route, unit, quantity, price, and VAT rate as a number such as 15. The system calculates the pre-tax total, VAT amount, and total.",
   "عملية جاهزة للفوترة.": "operation(s) ready for invoicing.",
   "جارٍ معاينة العمليات...": "Previewing operations...",
   "أدخل نسبة ضريبة من 0 إلى 100.": "Enter a tax rate from 0 to 100.",
@@ -4767,6 +4777,7 @@ function openInvoiceWizard(mode) {
   wizard.classList.remove("hidden");
   $("#invoice-trips-mode").classList.toggle("hidden", mode !== "trips");
   $("#invoice-manual-mode").classList.toggle("hidden", mode !== "manual");
+  $("#invoice-tax-rate-field").classList.toggle("hidden", mode === "manual");
   $("#invoice-wizard-title").textContent = translateText(
     mode === "manual" ? "إصدار فاتورة يدوية من Excel" : "إصدار فاتورة ضريبية لشركة"
   );
@@ -4860,24 +4871,28 @@ function renderUnbilledTripsForCustomer(customerName) {
 }
 
 function calculateInvoiceWizardTotals() {
+  const isManual = invoiceWizardMode === "manual";
   const checkedTrips = $$(".trip-invoice-check:checked", $("#invoice-unbilled-rows"));
-  const itemCount = invoiceWizardMode === "manual" ? manualInvoiceItems.length : checkedTrips.length;
-  const subtotalCents = invoiceWizardMode === "manual"
+  const itemCount = isManual ? manualInvoiceItems.length : checkedTrips.length;
+  const subtotalCents = isManual
     ? manualInvoiceItems.reduce((sum, item) => sum + Math.round(Number(item.amount) * 100), 0)
     : checkedTrips.reduce((sum, checkbox) => sum + Math.round(Number(checkbox.dataset.rate || 0) * 100), 0);
   const subtotal = subtotalCents / 100;
   const taxRateValue = $("#invoice-wizard-tax-rate")?.value.trim();
   const taxRate = taxRateValue === "" ? 15 : Number(taxRateValue);
-  const validTaxRate = Number.isFinite(taxRate) && taxRate >= 0 && taxRate <= 100;
-  const taxAmountCents = invoiceWizardMode === "manual"
+  const validTaxRate = isManual || (Number.isFinite(taxRate) && taxRate >= 0 && taxRate <= 100);
+  const taxAmountCents = isManual
     ? manualInvoiceItems.reduce((sum, item) =>
-      sum + Math.round(Math.round(Number(item.amount) * 100) * taxRate / 100), 0)
+      sum + Math.round(Number(item.taxAmount) * 100), 0)
     : Math.round(subtotalCents * taxRate / 100);
   const taxAmount = taxAmountCents / 100;
   const total = (subtotalCents + taxAmountCents) / 100;
 
   if ($("#invoice-calc-subtotal")) $("#invoice-calc-subtotal").textContent = `${subtotal.toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س`;
-  if ($("#invoice-calc-tax")) $("#invoice-calc-tax").textContent = `${taxAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س (${taxRate}%)`;
+  if ($("#invoice-calc-tax")) {
+    const taxDetails = isManual ? "" : ` (${taxRate}%)`;
+    $("#invoice-calc-tax").textContent = `${taxAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س${taxDetails}`;
+  }
   if ($("#invoice-calc-total")) $("#invoice-calc-total").textContent = `${total.toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س`;
 
   if ($("#generate-invoice-button")) {
@@ -4892,14 +4907,21 @@ function renderManualInvoiceItems() {
   const tbody = $("#manual-invoice-rows");
   if (!tbody) return;
   if (!manualInvoiceItems.length) {
-    tbody.innerHTML = `<tr><td colspan="3" class="empty-cell">${translateText("ارفع ملف Excel لمعاينة العمليات")}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">${translateText("ارفع ملف Excel لمعاينة العمليات")}</td></tr>`;
     return;
   }
   tbody.innerHTML = manualInvoiceItems.map((item, index) => `
     <tr>
       <td>${index + 1}</td>
       <td>${escapeHtml(item.description)}</td>
+      <td>${escapeHtml(item.fromTo || "—")}</td>
+      <td>${escapeHtml(item.unit)}</td>
+      <td>${Number(item.quantity).toLocaleString("en-US", { maximumFractionDigits: 3 })}</td>
+      <td>${Number(item.unitPrice).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</td>
       <td>${Number(item.amount).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</td>
+      <td>${Number(item.taxRate).toLocaleString("en-US", { maximumFractionDigits: 2 })}%</td>
+      <td>${Number(item.taxAmount).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</td>
+      <td>${Number(item.totalAmount).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</td>
     </tr>
   `).join("");
 }
@@ -4981,11 +5003,6 @@ async function handleGenerateManualInvoice() {
   if (!customerName) return showToast("اختر الشركة أولاً.", true);
   if (!manualInvoiceItems.length) return showToast("ارفع ملف Excel صحيحاً قبل إصدار الفاتورة.", true);
 
-  const taxRateValue = $("#invoice-wizard-tax-rate").value.trim();
-  const taxRate = taxRateValue === "" ? 15 : Number(taxRateValue);
-  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
-    return showToast("أدخل نسبة ضريبة من 0 إلى 100.", true);
-  }
   const notes = $("#invoice-wizard-notes").value.trim();
   const customInvoiceNumber = $("#invoice-wizard-number").value.trim() || undefined;
 
@@ -4994,8 +5011,14 @@ async function handleGenerateManualInvoice() {
       method: "POST",
       body: {
         customerName,
-        items: manualInvoiceItems,
-        taxRate,
+        items: manualInvoiceItems.map(({ description, fromTo, unit, quantity, unitPrice, taxRate }) => ({
+          description,
+          fromTo,
+          unit,
+          quantity,
+          unitPrice,
+          taxRate
+        })),
         notes,
         customInvoiceNumber
       }
@@ -5055,21 +5078,22 @@ function openPrintableInvoice(invoiceId) {
     `;
   }).join("");
   const manualRowsHtml = lineItems.map((item, idx) => {
-    const amountCents = Math.round(Number(item.amount) * 100);
-    const lineVatCents = Math.round(amountCents * taxRate / 100);
-    const amount = amountCents / 100;
-    const lineVat = lineVatCents / 100;
-    const lineTotal = (amountCents + lineVatCents) / 100;
+    const amount = Number(item.amount);
+    const unitPrice = Number(item.unitPrice);
+    const quantity = Number(item.quantity);
+    const lineVat = Number(item.taxAmount);
+    const lineTotal = Number(item.totalAmount);
+    const lineTaxRate = Number(item.taxRate);
     return `
       <tr>
         <td style="text-align: center;">${idx + 1}</td>
         <td>${escapeHtml(item.description)}</td>
-        <td>—</td>
-        <td class="inv-number">عملية</td>
-        <td class="inv-number">1</td>
+        <td>${escapeHtml(item.fromTo || "—")}</td>
+        <td>${escapeHtml(item.unit)}</td>
+        <td class="inv-number">${quantity.toLocaleString("en-US", { maximumFractionDigits: 3 })}</td>
+        <td class="inv-number">${unitPrice.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
         <td class="inv-number">${amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
-        <td class="inv-number">${amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
-        <td class="inv-number">${taxRate.toFixed(0)}%</td>
+        <td class="inv-number">${lineTaxRate.toLocaleString("en-US", { maximumFractionDigits: 2 })}%</td>
         <td class="inv-number">${lineVat.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
         <td class="inv-number">${lineTotal.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
       </tr>
@@ -5138,7 +5162,7 @@ function openPrintableInvoice(invoiceId) {
           <td style="text-align: left; font-weight: 700;">${Number(inv.subtotal).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</td>
         </tr>
         <tr>
-          <td>ضريبة القيمة المضافة (${inv.taxRate}%):</td>
+          <td>ضريبة القيمة المضافة${lineItems.length ? ":" : ` (${inv.taxRate}%):`}</td>
           <td style="text-align: left; font-weight: 700;">${Number(inv.taxAmount).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</td>
         </tr>
         <tr class="grand-total">
