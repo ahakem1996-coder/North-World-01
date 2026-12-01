@@ -305,6 +305,7 @@ model Trip {
   transportDocument   TransportDocument?
   stageUpdates        TripStageUpdate[]
   expenses            TripExpense[]
+  emptyReturnInvoices EmptyReturnInvoice[]
 
   @@index([operationAt])
   @@index([tripType, operationAt])
@@ -458,6 +459,39 @@ model FasahAppointment {
   @@index([exitContainerNumber])
 }
 
+model EmptyReturnInvoice {
+  id                           String                @id @default(cuid())
+  appointmentReferenceNumber   String
+  appointmentDate              DateTime?             @db.Date
+  appointmentTime              String?
+  appointmentPortName           String?
+  appointmentZoneGateName       String?
+  appointmentContainerNumber   String?
+  appointmentVehiclePlateNumber String?
+  appointmentDriverName         String?
+  appointmentDriverMobileNumber String?
+  invoiceNumber                String                @unique
+  internalInvoiceNumber        String?
+  invoiceAppointmentReference  String?
+  paymentDate                  DateTime?             @db.Date
+  paymentDeadline              DateTime?             @db.Date
+  invoiceContainerNumber       String
+  invoiceSubtotal              Decimal               @db.Decimal(12, 2)
+  invoiceTaxRate               Decimal               @db.Decimal(5, 2)
+  invoiceTaxAmount             Decimal               @db.Decimal(12, 2)
+  invoiceTotalAmount           Decimal               @db.Decimal(12, 2)
+  tripId                       String?
+  createdAt                    DateTime              @default(now())
+  updatedAt                    DateTime              @updatedAt
+  trip                         Trip?                 @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  attachments                  OperationAttachment[]
+
+  @@index([appointmentReferenceNumber])
+  @@index([appointmentContainerNumber])
+  @@index([invoiceContainerNumber])
+  @@index([tripId, createdAt])
+}
+
 model OperationAttachment {
   id                  String             @id @default(cuid())
   originalName        String
@@ -469,16 +503,19 @@ model OperationAttachment {
   transportDocumentId String?
   tripExpenseId       String?
   fasahAppointmentId  String?
+  emptyReturnInvoiceId String?
   createdAt           DateTime           @default(now())
   clearance           CustomsClearance?  @relation(fields: [clearanceId], references: [id], onDelete: Cascade)
   transportDocument   TransportDocument? @relation(fields: [transportDocumentId], references: [id], onDelete: Cascade)
   tripExpense         TripExpense?       @relation(fields: [tripExpenseId], references: [id], onDelete: Cascade)
   fasahAppointment    FasahAppointment?  @relation(fields: [fasahAppointmentId], references: [id], onDelete: Cascade)
+  emptyReturnInvoice  EmptyReturnInvoice? @relation(fields: [emptyReturnInvoiceId], references: [id], onDelete: Cascade)
 
   @@index([clearanceId, createdAt])
   @@index([transportDocumentId, createdAt])
   @@index([tripExpenseId, createdAt])
   @@index([fasahAppointmentId, createdAt])
+  @@index([emptyReturnInvoiceId, createdAt])
 }
 
 model IntegrationHealth {

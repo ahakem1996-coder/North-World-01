@@ -38,3 +38,57 @@ test("trip invoices omit a clearance line when no clearance cost exists", () => 
   assert.equal(result.totalAmount, 11.5);
   assert.deepEqual(result.clearanceLineItems, []);
 });
+
+test("trip invoices include empty return invoices as separately taxed line items", () => {
+  const result = calculateTripInvoiceAmounts([{
+    id: "trip-1",
+    clientRate: "100.00",
+    container: { containerNumber: "TIIU 8838355" },
+    customsClearance: null
+  }], 15, [{
+    tripId: "trip-1",
+    invoiceNumber: "261201174051300",
+    amount: "37.00"
+  }]);
+
+  assert.equal(result.subtotal, 137);
+  assert.equal(result.taxAmount, 20.55);
+  assert.equal(result.totalAmount, 157.55);
+  assert.deepEqual(result.emptyReturnLineItems, [{
+    description: "تكلفة فاتورة إعادة الفارغ - رقم 261201174051300",
+    fromTo: "TIIU 8838355",
+    unit: "فاتورة إعادة الفارغ",
+    quantity: 1,
+    unitPrice: 37,
+    amount: 37,
+    taxRate: 15,
+    taxAmount: 5.55,
+    totalAmount: 42.55
+  }]);
+});
+
+test("multiple empty return invoices retain separate tax rounding", () => {
+  const result = calculateTripInvoiceAmounts([{
+    id: "trip-1",
+    clientRate: "0.00",
+    container: { containerNumber: "TIIU 8838355" },
+    customsClearance: null
+  }], 15, [
+    { tripId: "trip-1", invoiceNumber: "EMPTY-1", amount: "0.03" },
+    { tripId: "trip-1", invoiceNumber: "EMPTY-2", amount: "0.03" }
+  ]);
+
+  assert.equal(result.subtotal, 0.06);
+  assert.equal(result.taxAmount, 0);
+  assert.equal(result.emptyReturnLineItems.length, 2);
+});
+
+test("trip invoice rejects an empty return invoice that is not linked to a selected trip", () => {
+  assert.throws(() => calculateTripInvoiceAmounts([{
+    id: "trip-1",
+    clientRate: "100.00"
+  }], 15, [{
+    tripId: "trip-2",
+    amount: "37.00"
+  }]), { message: "empty_return_invoice_trip_not_found" });
+});

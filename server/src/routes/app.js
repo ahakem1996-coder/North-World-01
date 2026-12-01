@@ -22,6 +22,7 @@ import {
 } from "../utils/manual-input.js";
 import { resolveSoftDeletedRecord } from "../utils/soft-delete.js";
 import { extractFasahAppointmentPdf } from "../utils/fasah-appointment.js";
+import { extractEmptyReturnInvoicePdf } from "../utils/empty-return-invoice.js";
 import { extractTransportDocumentReferencePdf } from "../utils/transport-document-reference.js";
 import { calculateTripInvoiceAmounts } from "../utils/trip-invoice.js";
 import { hashPassword } from "../utils/password.js";
@@ -92,6 +93,28 @@ const fasahAppointmentSchema = z.object({
   exitContainerNumber: z.string().trim().max(32).optional().default(""),
   exitCargoType: z.string().trim().max(160).optional().default(""),
   exitSerialNumber: z.string().trim().max(80).optional().default("")
+});
+const emptyReturnInvoiceSchema = z.object({
+  appointmentReferenceNumber: z.string().trim().min(1).max(80),
+  appointmentDate: z.string().date().optional().or(z.literal("")),
+  appointmentTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional().or(z.literal("")),
+  appointmentPortName: z.string().trim().max(160).optional().default(""),
+  appointmentZoneGateName: z.string().trim().max(160).optional().default(""),
+  appointmentContainerNumber: z.string().trim().max(32).optional().default(""),
+  appointmentVehiclePlateNumber: z.string().trim().max(64).optional().default(""),
+  appointmentDriverName: z.string().trim().max(160).optional().default(""),
+  appointmentDriverMobileNumber: z.string().trim().max(32).optional().default(""),
+  invoiceNumber: z.string().trim().min(1).max(80),
+  internalInvoiceNumber: z.string().trim().max(80).optional().default(""),
+  invoiceAppointmentReference: z.string().trim().max(80).optional().default(""),
+  paymentDate: z.string().date().optional().or(z.literal("")),
+  paymentDeadline: z.string().date().optional().or(z.literal("")),
+  invoiceContainerNumber: z.string().trim().min(1).max(32),
+  invoiceSubtotal: z.string().trim().regex(/^\d{1,10}(?:\.\d{1,2})?$/).refine(value => Number(value) > 0),
+  invoiceTaxRate: z.string().trim().regex(/^\d{1,3}(?:\.\d{1,2})?$/),
+  invoiceTaxAmount: z.string().trim().regex(/^\d{1,10}(?:\.\d{1,2})?$/),
+  invoiceTotalAmount: z.string().trim().regex(/^\d{1,10}(?:\.\d{1,2})?$/).refine(value => Number(value) > 0),
+  tripId: z.string().trim().optional().default("")
 });
 const DRIVER_IMPORT_COLUMNS = [
   { key: "name", required: true, headers: ["اسم السائق", "name"] },
@@ -337,6 +360,36 @@ function mapFasahAppointment(appointment) {
   };
 }
 
+function mapEmptyReturnInvoice(invoice) {
+  return {
+    id: invoice.id,
+    appointmentReferenceNumber: invoice.appointmentReferenceNumber,
+    appointmentDate: invoice.appointmentDate?.toISOString().slice(0, 10) || "",
+    appointmentTime: invoice.appointmentTime || "",
+    appointmentPortName: invoice.appointmentPortName || "",
+    appointmentZoneGateName: invoice.appointmentZoneGateName || "",
+    appointmentContainerNumber: invoice.appointmentContainerNumber || "",
+    appointmentVehiclePlateNumber: invoice.appointmentVehiclePlateNumber || "",
+    appointmentDriverName: invoice.appointmentDriverName || "",
+    appointmentDriverMobileNumber: invoice.appointmentDriverMobileNumber || "",
+    invoiceNumber: invoice.invoiceNumber,
+    internalInvoiceNumber: invoice.internalInvoiceNumber || "",
+    invoiceAppointmentReference: invoice.invoiceAppointmentReference || "",
+    paymentDate: invoice.paymentDate?.toISOString().slice(0, 10) || "",
+    paymentDeadline: invoice.paymentDeadline?.toISOString().slice(0, 10) || "",
+    invoiceContainerNumber: invoice.invoiceContainerNumber,
+    invoiceSubtotal: invoice.invoiceSubtotal.toString(),
+    invoiceTaxRate: invoice.invoiceTaxRate.toString(),
+    invoiceTaxAmount: invoice.invoiceTaxAmount.toString(),
+    invoiceTotalAmount: invoice.invoiceTotalAmount.toString(),
+    tripId: invoice.tripId || "",
+    tripInvoiceNumber: invoice.trip?.invoice?.invoiceNumber || "",
+    tripCustomerName: invoice.trip?.customer?.name || "",
+    attachments: (invoice.attachments || []).map(attachmentMetadata),
+    createdAt: invoice.createdAt.toISOString()
+  };
+}
+
 function mapTrip(trip) {
   const completed = Boolean(trip.emptyReturnedAt);
   const stageIndex = trip.currentStage ? tripStages.indexOf(trip.currentStage) : -1;
@@ -510,7 +563,7 @@ async function writeAudit(tx, req, action, entityType, entityId, metadata) {
 async function getAppState(req) {
   const isDriver = req.user.role === "DRIVER";
   const driverId = isDriver ? req.user.driverId : undefined;
-  const [trucks, drivers, clearances, trips, accounts, ports, tripExpenses, fasahAppointments, tariffs, invoices, customers] = await Promise.all([
+  const [trucks, drivers, clearances, trips, accounts, ports, tripExpenses, fasahAppointments, emptyReturnInvoices, tariffs, invoices, customers] = await Promise.all([
     prisma.truck.findMany({
       where: isDriver
         ? { trips: { some: { driverId, driverRequestSent: true } } }
@@ -555,6 +608,13 @@ async function getAppState(req) {
       orderBy: { createdAt: "desc" },
       take: 100
     }),
+    isDriver ? Promise.resolve([]) : prisma.emptyReturnInvoice.findMany({
+      include: {
+        attachments: { select: attachmentMetadataSelect },
+        trip: { include: { invoice: { select: { invoiceNumber: true } }, customer: { select: { name: true } } } }
+      },
+      orderBy: { createdAt: "desc" }
+    }),
     isDriver ? Promise.resolve([]) : prisma.companyRate.findMany({
       include: { customer: true },
       orderBy: [{ customer: { name: "asc" } }, { origin: "asc" }]
@@ -590,6 +650,7 @@ async function getAppState(req) {
     docs: trips.map(mapTrip),
     tripExpenses: tripExpenses.map(mapTripExpense),
     fasahAppointments: fasahAppointments.map(mapFasahAppointment),
+    emptyReturnInvoices: emptyReturnInvoices.map(mapEmptyReturnInvoice),
     accounts: accounts.map(account => ({ ...account, createdAt: account.createdAt.toISOString() })),
     ports,
     tariffs: (tariffs || []).map(mapTariff),
@@ -2128,6 +2189,179 @@ router.get("/invoices", requireAdmin, async (req, res) => {
   res.json(invoices.map(mapInvoice));
 });
 
+router.post("/empty-return-invoices/preview", requireAdmin, async (req, res) => {
+  const files = parseManualAttachments(req.body?.files);
+  if (files.length !== 2 || files.some(file => file.contentType !== "application/pdf")) {
+    return res.status(400).json({ error: "invalid_empty_return_invoice_files" });
+  }
+  const [appointmentFields, invoiceFields] = await Promise.all([
+    extractFasahAppointmentPdf(files[0].data),
+    extractEmptyReturnInvoicePdf(files[1].data)
+  ]);
+  res.json({
+    fields: {
+      appointmentReferenceNumber: appointmentFields.bookingReferenceNumber,
+      appointmentDate: appointmentFields.appointmentDate,
+      appointmentTime: appointmentFields.appointmentTime,
+      appointmentPortName: appointmentFields.portName,
+      appointmentZoneGateName: appointmentFields.zoneGateName,
+      appointmentContainerNumber: appointmentFields.exitContainerNumber || appointmentFields.entryContainerNumber,
+      appointmentVehiclePlateNumber: appointmentFields.vehiclePlateNumber,
+      appointmentDriverName: appointmentFields.driverName,
+      appointmentDriverMobileNumber: appointmentFields.driverMobileNumber,
+      ...invoiceFields
+    }
+  });
+});
+
+router.post("/empty-return-invoices", requireAdmin, async (req, res) => {
+  const files = parseManualAttachments(req.body?.files);
+  if (files.length !== 2 || files.some(file => file.contentType !== "application/pdf")) {
+    return res.status(400).json({ error: "invalid_empty_return_invoice_files" });
+  }
+  const parsed = emptyReturnInvoiceSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "invalid_empty_return_invoice" });
+
+  await Promise.all([
+    extractFasahAppointmentPdf(files[0].data),
+    extractEmptyReturnInvoicePdf(files[1].data)
+  ]);
+
+  const subtotalCents = Math.round(Number(parsed.data.invoiceSubtotal) * 100);
+  const taxAmountCents = Math.round(Number(parsed.data.invoiceTaxAmount) * 100);
+  const totalAmountCents = Math.round(Number(parsed.data.invoiceTotalAmount) * 100);
+  if (Math.abs(subtotalCents + taxAmountCents - totalAmountCents) > 1 ||
+      Number(parsed.data.invoiceTaxRate) > 100) {
+    return res.status(400).json({ error: "invalid_empty_return_invoice" });
+  }
+
+  const invoiceContainerNumber = parsed.data.invoiceContainerNumber.replace(/\s+/g, "").toUpperCase();
+  try {
+    const invoice = await prisma.$transaction(async tx => {
+      let trip = null;
+      if (parsed.data.tripId) {
+        trip = await tx.trip.findUnique({
+          where: { id: parsed.data.tripId },
+          include: { container: { select: { containerNumber: true } } }
+        });
+        if (!trip || trip.tripType !== "PORT" || trip.billingStatus !== "UNBILLED" ||
+            trip.cancelledAt || trip.container?.containerNumber.replace(/\s+/g, "").toUpperCase() !== invoiceContainerNumber) {
+          throw Object.assign(new Error("empty_return_invoice_trip_mismatch"), {
+            statusCode: 400,
+            publicCode: "empty_return_invoice_trip_mismatch"
+          });
+        }
+      }
+
+      const created = await tx.emptyReturnInvoice.create({
+        data: {
+          appointmentReferenceNumber: parsed.data.appointmentReferenceNumber,
+          appointmentDate: parsed.data.appointmentDate
+            ? new Date(`${parsed.data.appointmentDate}T00:00:00.000Z`)
+            : null,
+          appointmentTime: parsed.data.appointmentTime || null,
+          appointmentPortName: parsed.data.appointmentPortName || null,
+          appointmentZoneGateName: parsed.data.appointmentZoneGateName || null,
+          appointmentContainerNumber: parsed.data.appointmentContainerNumber || null,
+          appointmentVehiclePlateNumber: parsed.data.appointmentVehiclePlateNumber || null,
+          appointmentDriverName: parsed.data.appointmentDriverName || null,
+          appointmentDriverMobileNumber: parsed.data.appointmentDriverMobileNumber || null,
+          invoiceNumber: parsed.data.invoiceNumber,
+          internalInvoiceNumber: parsed.data.internalInvoiceNumber || null,
+          invoiceAppointmentReference: parsed.data.invoiceAppointmentReference || null,
+          paymentDate: parsed.data.paymentDate
+            ? new Date(`${parsed.data.paymentDate}T00:00:00.000Z`)
+            : null,
+          paymentDeadline: parsed.data.paymentDeadline
+            ? new Date(`${parsed.data.paymentDeadline}T00:00:00.000Z`)
+            : null,
+          invoiceContainerNumber,
+          invoiceSubtotal: parsed.data.invoiceSubtotal,
+          invoiceTaxRate: parsed.data.invoiceTaxRate,
+          invoiceTaxAmount: parsed.data.invoiceTaxAmount,
+          invoiceTotalAmount: parsed.data.invoiceTotalAmount,
+          tripId: trip?.id || null,
+          attachments: {
+            create: files.map((file, index) => ({
+              ...file,
+              category: index === 0 ? "EMPTY_RETURN_APPOINTMENT" : "EMPTY_RETURN_INVOICE"
+            }))
+          }
+        },
+        include: {
+          attachments: { select: attachmentMetadataSelect },
+          trip: { include: { invoice: { select: { invoiceNumber: true } }, customer: { select: { name: true } } } }
+        }
+      });
+      await writeAudit(tx, req, "empty_return_invoice.created", "EmptyReturnInvoice", created.id, {
+        appointmentReferenceNumber: created.appointmentReferenceNumber,
+        invoiceNumber: created.invoiceNumber,
+        invoiceContainerNumber: created.invoiceContainerNumber,
+        tripId: created.tripId
+      });
+      return created;
+    });
+    res.status(201).json(mapEmptyReturnInvoice(invoice));
+  } catch (error) {
+    if (error?.code === "P2002") {
+      throw Object.assign(new Error("empty_return_invoice_exists"), {
+        statusCode: 409,
+        publicCode: "empty_return_invoice_exists"
+      });
+    }
+    throw error;
+  }
+});
+
+router.patch("/empty-return-invoices/:id/link", requireAdmin, async (req, res) => {
+  const input = z.object({ tripId: z.string().trim().optional().default("") }).safeParse(req.body);
+  if (!input.success) return res.status(400).json({ error: "empty_return_invoice_trip_mismatch" });
+  const invoice = await prisma.$transaction(async tx => {
+    const current = await tx.emptyReturnInvoice.findUnique({ where: { id: req.params.id } });
+    if (!current) {
+      throw Object.assign(new Error("record_not_found"), { statusCode: 404, publicCode: "record_not_found" });
+    }
+    let trip = null;
+    if (input.data.tripId) {
+      trip = await tx.trip.findUnique({
+        where: { id: input.data.tripId },
+        include: { container: { select: { containerNumber: true } } }
+      });
+      if (!trip || trip.tripType !== "PORT" || trip.billingStatus !== "UNBILLED" ||
+          trip.cancelledAt || trip.container?.containerNumber.replace(/\s+/g, "").toUpperCase() !==
+            current.invoiceContainerNumber.replace(/\s+/g, "").toUpperCase()) {
+        throw Object.assign(new Error("empty_return_invoice_trip_mismatch"), {
+          statusCode: 400,
+          publicCode: "empty_return_invoice_trip_mismatch"
+        });
+      }
+    } else if (current.tripId) {
+      const linkedTrip = await tx.trip.findUnique({ where: { id: current.tripId } });
+      if (linkedTrip?.billingStatus !== "UNBILLED") {
+        throw Object.assign(new Error("empty_return_invoice_trip_mismatch"), {
+          statusCode: 409,
+          publicCode: "empty_return_invoice_trip_mismatch"
+        });
+      }
+    }
+
+    const updated = await tx.emptyReturnInvoice.update({
+      where: { id: current.id },
+      data: { tripId: trip?.id || null },
+      include: {
+        attachments: { select: attachmentMetadataSelect },
+        trip: { include: { invoice: { select: { invoiceNumber: true } }, customer: { select: { name: true } } } }
+      }
+    });
+    await writeAudit(tx, req, "empty_return_invoice.trip_linked", "EmptyReturnInvoice", updated.id, {
+      previousTripId: current.tripId,
+      tripId: updated.tripId
+    });
+    return updated;
+  });
+  res.json(mapEmptyReturnInvoice(invoice));
+});
+
 router.post("/invoices/manual/preview", requireAdmin, async (req, res) => {
   const rows = await loadImportWorkbook(req.body, MANUAL_INVOICE_COLUMNS, manualInvoiceImportRowSchema);
   const totals = calculateManualInvoiceTotals(rows.map(row => row.data));
@@ -2223,12 +2457,23 @@ router.post("/invoices", requireAdmin, async (req, res) => {
   const schema = z.object({
     customerName: z.string().trim().min(1).max(160),
     tripIds: z.array(z.string().min(1)).min(1),
+    emptyReturnInvoices: z.array(z.object({
+      tripId: z.string().min(1),
+      invoiceNumber: z.string().trim().max(80).optional().default(""),
+      amount: z.string().trim().regex(/^\d{1,10}(?:\.\d{1,2})?$/).refine(value => Number(value) > 0)
+    })).max(500).optional().default([]),
     taxRate: z.number().min(0).max(100).default(15),
     notes: z.string().trim().max(500).optional().default(""),
     customInvoiceNumber: z.string().trim().max(60).optional()
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "invalid_invoice_input" });
+  const selectedTripIds = new Set(parsed.data.tripIds);
+  const emptyReturnInvoiceTripIds = parsed.data.emptyReturnInvoices.map(invoice => invoice.tripId);
+  if (emptyReturnInvoiceTripIds.some(id => !selectedTripIds.has(id)) ||
+      new Set(emptyReturnInvoiceTripIds).size !== emptyReturnInvoiceTripIds.length) {
+    return res.status(400).json({ error: "invalid_invoice_input" });
+  }
 
   const invoice = await prisma.$transaction(async tx => {
     const customer = await tx.customer.upsert({
@@ -2244,20 +2489,56 @@ router.post("/invoices", requireAdmin, async (req, res) => {
         billingStatus: "UNBILLED",
         cancelledAt: null
       },
-      include: { customsClearance: { select: { declarationNumber: true, clearanceInvoiceCost: true } } }
+      include: {
+        container: { select: { containerNumber: true } },
+        customsClearance: { select: { declarationNumber: true, clearanceInvoiceCost: true } }
+      }
     });
 
     if (trips.length === 0) {
       throw Object.assign(new Error("no_eligible_trips"), { statusCode: 400, publicCode: "no_eligible_trips" });
     }
+    const eligibleTripIds = new Set(trips.map(trip => trip.id));
+    const tripsById = new Map(trips.map(trip => [trip.id, trip]));
+    if (parsed.data.emptyReturnInvoices.some(invoice => {
+      const trip = tripsById.get(invoice.tripId);
+      return !eligibleTripIds.has(invoice.tripId) ||
+        trip.tripType !== "PORT" ||
+        !trip.container?.containerNumber;
+    })) {
+      throw Object.assign(new Error("invalid_invoice_input"), {
+        statusCode: 400,
+        publicCode: "invalid_invoice_input"
+      });
+    }
 
+    const registeredEmptyReturnInvoices = await tx.emptyReturnInvoice.findMany({
+      where: { tripId: { in: trips.map(trip => trip.id) } }
+    });
+    const registeredTripIds = new Set(registeredEmptyReturnInvoices.map(invoice => invoice.tripId));
+    if (parsed.data.emptyReturnInvoices.some(invoice => registeredTripIds.has(invoice.tripId))) {
+      throw Object.assign(new Error("empty_return_invoice_already_registered"), {
+        statusCode: 400,
+        publicCode: "empty_return_invoice_already_registered"
+      });
+    }
+
+    const invoiceItems = [
+      ...parsed.data.emptyReturnInvoices,
+      ...registeredEmptyReturnInvoices.map(invoice => ({
+        tripId: invoice.tripId,
+        invoiceNumber: invoice.invoiceNumber,
+        amount: invoice.invoiceSubtotal.toString()
+      }))
+    ];
     const taxRate = parsed.data.taxRate;
     const {
       subtotal,
       taxAmount,
       totalAmount,
-      clearanceLineItems
-    } = calculateTripInvoiceAmounts(trips, taxRate);
+      clearanceLineItems,
+      emptyReturnLineItems
+    } = calculateTripInvoiceAmounts(trips, taxRate, invoiceItems);
     if (subtotal * 100 > MAX_INVOICE_AMOUNT_CENTS ||
         totalAmount * 100 > MAX_INVOICE_AMOUNT_CENTS) {
       throw Object.assign(new Error("invoice_amount_too_large"), {
@@ -2286,8 +2567,8 @@ router.post("/invoices", requireAdmin, async (req, res) => {
         trips: {
           connect: trips.map(t => ({ id: t.id }))
         },
-        ...(clearanceLineItems.length ? {
-          lineItems: { create: clearanceLineItems }
+        ...(clearanceLineItems.length || emptyReturnLineItems.length ? {
+          lineItems: { create: [...clearanceLineItems, ...emptyReturnLineItems] }
         } : {})
       },
       include: {
@@ -2308,6 +2589,7 @@ router.post("/invoices", requireAdmin, async (req, res) => {
     await writeAudit(tx, req, "invoice.created", "Invoice", created.id, {
       invoiceNumber,
       tripCount: trips.length,
+      emptyReturnInvoiceCount: emptyReturnLineItems.length,
       totalAmount
     });
 

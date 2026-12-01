@@ -58,6 +58,7 @@
           </button>
           <div class="nav-group-items">
             <button class="nav-link" data-view="fasah"><span class="nav-icon">⌕</span>استعلام الفسح</button>
+            <button class="nav-link" data-view="empty-returns"><span class="nav-icon">♧</span>إعادة الفارغ</button>
             <button class="nav-link" data-view="issue"><span class="nav-icon">▤</span>إصدار وثيقة نقل</button>
             <button class="nav-link" data-view="domestic"><span class="nav-icon">⇄</span>النقل خارج الميناء</button>
             <button class="nav-link" data-view="tracking"><span class="nav-icon">⌖</span>تتبع الرحلات</button>
@@ -233,6 +234,51 @@
           <section class="panel fasah-appointment-list">
             <div class="panel-heading"><div><h2>سجل مواعيد فسح المرفوعة</h2><p>تفاصيل الحجز والمركبة والسائق ومعلومات الدخول والخروج.</p></div><span id="fasah-appointment-count" class="record-count">0</span></div>
             <div class="table-scroll"><table class="expense-table"><thead><tr><th>الرقم المرجعي</th><th>الميناء / الموعد</th><th>المركبة</th><th>السائق / الجوال</th><th>بيانات الخروج</th><th>البوليصة / البضاعة</th><th>الملف الأصلي</th><th>الإجراءات</th></tr></thead><tbody id="fasah-appointment-rows"></tbody></table></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-empty-returns">
+          <div class="page-heading">
+            <div><span class="eyebrow">إعادة الفارغ</span><h1>تذاكر وفواتير إعادة الفارغ</h1><p>ارفع تذكرة الموعد وفاتورة إعادة الفارغ لاستخراج بياناتهما ومراجعتها، ثم اربط الفاتورة برحلة مطابقة لإدراج تكلفتها في فاتورة العميل.</p></div>
+          </div>
+          <section class="panel fasah-appointment-import">
+            <div class="panel-heading"><div><h2>رفع ملفات PDF</h2><p>يجب رفع تذكرة الموعد والفاتورة معاً. تتم قراءة النص محلياً على الخادم ولا تُقبل ملفات PDF المصورة ضوئياً.</p></div></div>
+            <form id="empty-return-pdf-form" class="inline-form">
+              <label class="field">تذكرة موعد إعادة الفارغ (PDF)<input id="empty-return-appointment-file" class="file-input" type="file" accept=".pdf,application/pdf" required><small class="file-hint">ملف PDF نصي، حتى 5 MB.</small></label>
+              <label class="field">فاتورة إعادة الفارغ (PDF)<input id="empty-return-invoice-file" class="file-input" type="file" accept=".pdf,application/pdf" required><small class="file-hint">ملف PDF نصي، حتى 5 MB.</small></label>
+              <button id="empty-return-extract-button" class="button button-primary" type="submit">استخراج البيانات للمراجعة</button>
+            </form>
+            <p id="empty-return-pdf-message" class="search-hint hidden" role="status"></p>
+            <form id="empty-return-review-form" class="inline-form hidden">
+              <div class="form-section-title full-field"><div><h3>بيانات تذكرة الموعد</h3></div></div>
+              <label class="field">رقم مرجع الموعد<input name="appointmentReferenceNumber" required maxlength="80"></label>
+              <label class="field">تاريخ الموعد<input name="appointmentDate" type="date"></label>
+              <label class="field">وقت الموعد<input name="appointmentTime" type="time"></label>
+              <label class="field">الميناء<input name="appointmentPortName" maxlength="160"></label>
+              <label class="field">المنطقة / البوابة<input name="appointmentZoneGateName" maxlength="160"></label>
+              <label class="field">حاوية الموعد<input name="appointmentContainerNumber" maxlength="32"></label>
+              <label class="field">لوحة المركبة<input name="appointmentVehiclePlateNumber" maxlength="64"></label>
+              <label class="field">السائق<input name="appointmentDriverName" maxlength="160"></label>
+              <label class="field">جوال السائق<input name="appointmentDriverMobileNumber" maxlength="32"></label>
+              <div class="form-section-title full-field section-spaced"><div><h3>بيانات الفاتورة</h3></div></div>
+              <label class="field">رقم الفاتورة<input name="invoiceNumber" required maxlength="80"></label>
+              <label class="field">الرقم الداخلي<input name="internalInvoiceNumber" maxlength="80"></label>
+              <label class="field">مرجع الموعد في الفاتورة<input name="invoiceAppointmentReference" maxlength="80"></label>
+              <label class="field">حاوية الفاتورة<input name="invoiceContainerNumber" required maxlength="32"></label>
+              <label class="field">تاريخ السداد<input name="paymentDate" type="date"></label>
+              <label class="field">آخر موعد للسداد<input name="paymentDeadline" type="date"></label>
+              <label class="field">المبلغ قبل الضريبة (ريال)<input name="invoiceSubtotal" type="number" min="0.01" step="0.01" required></label>
+              <label class="field">نسبة الضريبة %<input name="invoiceTaxRate" type="number" min="0" max="100" step="0.01" required></label>
+              <label class="field">مبلغ الضريبة (ريال)<input name="invoiceTaxAmount" type="number" min="0" step="0.01" required></label>
+              <label class="field">الإجمالي (ريال)<input name="invoiceTotalAmount" type="number" min="0.01" step="0.01" required></label>
+              <div id="empty-return-mismatch" class="search-hint full-field hidden" role="alert"></div>
+              <label class="field full-field">ربط برحلة غير مفوترة<select name="tripId" id="empty-return-trip-select"><option value="">حفظ دون ربط برحلة</option></select><small class="file-hint">تظهر الرحلات التي تطابق حاوية الفاتورة فقط. عند اختلاف بيانات الموعد والفاتورة، راجع التنبيه واختر الربط يدوياً.</small></label>
+              <div class="inline-form-actions full-field"><button id="empty-return-save-button" class="button button-primary" type="submit">حفظ الموعد والفاتورة</button><button id="empty-return-cancel-review" class="button button-light" type="button">إلغاء المراجعة</button></div>
+            </form>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><div><h2>سجل مواعيد وفواتير إعادة الفارغ</h2><p>الفواتير المرتبطة برحلة غير مفوترة تُدرج تلقائياً كبند في فاتورة العميل.</p></div><span id="empty-return-count" class="record-count">0</span></div>
+            <div class="table-scroll"><table class="expense-table"><thead><tr><th>مرجع الموعد</th><th>حاوية الموعد</th><th>رقم الفاتورة / المرجع</th><th>حاوية الفاتورة</th><th>المبلغ قبل الضريبة</th><th>الرحلة / حالة الفوترة</th><th>المرفقات</th><th>ربط الرحلة</th></tr></thead><tbody id="empty-return-rows"></tbody></table></div>
           </section>
         </section>
 
@@ -494,13 +540,16 @@
                         <th>الحاوية / الحمولة</th>
                         <th>المسار (من ← إلى)</th>
                         <th>الأجرة وتكلفة الفسح (ريال)</th>
+                        <th>رقم فاتورة إعادة الفارغ</th>
+                        <th>مبلغها قبل الضريبة (ريال)</th>
                       </tr>
                     </thead>
                     <tbody id="invoice-unbilled-rows">
-                      <tr><td colspan="7" class="empty-cell">يرجى اختيار شركة من القائمة أعلاه</td></tr>
+                      <tr><td colspan="9" class="empty-cell">يرجى اختيار شركة من القائمة أعلاه</td></tr>
                     </tbody>
                   </table>
                 </div>
+                <p class="search-hint">اكتب القيمة قبل ضريبة العميل، مثل تكلفة فاتورة الفسح.</p>
               </div>
 
               <div id="invoice-manual-mode" class="wizard-trips-section hidden">
