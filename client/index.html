@@ -7,7 +7,7 @@
   <title>عَالَمُ الشَّمَالِ | إدارة النقل والحاويات</title>
   <link rel="icon" type="image/png" href="assets/north-world-logo.png">
   <link rel="stylesheet" href="styles.css?v=20261201-2">
-  <script defer src="app.js?v=20261201-1"></script>
+  <script defer src="app.js?v=20261201-2"></script>
 </head>
 <body>
   <section id="auth-screen" class="auth-screen">
@@ -221,8 +221,9 @@
               <label class="field">حالة الفسح<select id="clearance-status" name="status" required><option value="CLEARED" selected>مفسوح</option><option value="PENDING">قيد الإجراء</option><option value="ON_HOLD">معلق</option><option value="REJECTED">مرفوض</option></select></label>
               <label class="field">تاريخ الفسح (من تاريخ الموعد في PDF)<input name="clearedAt" type="date"></label>
               <label class="field">تكلفة فاتورة الفسح (ريال سعودي)<input name="clearanceInvoiceCost" type="number" min="0" step="0.01" inputmode="decimal"></label>
+              <label class="field">رفع فاتورة الفسح (PDF أو JPG أو PNG)<input id="clearance-invoice-attachment" class="file-input" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><small class="file-hint">فاتورة الفسح تُضاف كبند مستقل في فاتورة العميل وتُحفظ في الأرشيف.</small><span id="clearance-invoice-existing"></span></label>
               <label id="clearance-confirmation-wrap" class="clearance-confirmation full-field"><input id="clearance-confirmed" type="checkbox" required><span>أؤكد أن حالة الفسح وتاريخه مطابقان لإثبات فسح رسمي، وليس لتذكرة موعد فقط.</span></label>
-              <label class="field full-field">مستندات الفسح (PDF أو JPG أو PNG)<input id="clearance-attachments" name="attachments" class="file-input" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple><small class="file-hint">حتى 4 ملفات، بإجمالي 8 MB (الملف الواحد حتى 5 MB).</small></label>
+              <label class="field full-field">مستندات الفسح (PDF أو JPG أو PNG)<input id="clearance-attachments" name="attachments" class="file-input" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple><small class="file-hint">حتى 4 مستندات بالإضافة إلى فاتورة الفسح، وبإجمالي 8 MB (الملف الواحد حتى 5 MB).</small></label>
               <div class="inline-form-actions full-field"><button id="clearance-submit-button" class="button button-primary" type="submit">إضافة بيانات الفسح</button><button id="cancel-clearance-edit" class="button button-light hidden" type="button">إلغاء التعديل</button></div>
               <p class="search-hint full-field">هذه بيانات مدخلة يدوياً ولا يتم التحقق منها لدى منصة فسح.</p>
             </form>
@@ -490,7 +491,7 @@
                         <th>البيان / البوليصة</th>
                         <th>الحاوية / الحمولة</th>
                         <th>المسار (من ← إلى)</th>
-                        <th>سعر الرحلة (ريال)</th>
+                        <th>الأجرة وتكلفة الفسح (ريال)</th>
                       </tr>
                     </thead>
                     <tbody id="invoice-unbilled-rows">

@@ -1,0 +1,2 @@
+ALTER TABLE "OperationAttachment"
+ADD COLUMN "category" TEXT NOT NULL DEFAULT 'DOCUMENT';

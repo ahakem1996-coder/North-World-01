@@ -23,6 +23,7 @@ import {
 import { resolveSoftDeletedRecord } from "../utils/soft-delete.js";
 import { extractFasahAppointmentPdf } from "../utils/fasah-appointment.js";
 import { extractTransportDocumentReferencePdf } from "../utils/transport-document-reference.js";
+import { calculateTripInvoiceAmounts } from "../utils/trip-invoice.js";
 import { hashPassword } from "../utils/password.js";
 
 const router = Router();
@@ -134,7 +135,8 @@ const attachmentMetadataSelect = {
   id: true,
   originalName: true,
   contentType: true,
-  size: true
+  size: true,
+  category: true
 };
 const tripInclude = {
   truck: true,
@@ -276,6 +278,27 @@ function mapClearance(clearance) {
   };
 }
 
+function addClearanceAttachmentCategories(attachments, category) {
+  return attachments.map(attachment => ({ ...attachment, category }));
+}
+
+function enforceClearanceAttachmentLimits(existing, additions) {
+  if (existing.length + additions.length > MAX_ATTACHMENTS + 1) {
+    throw Object.assign(new Error("attachment_count_exceeded"), {
+      statusCode: 400,
+      publicCode: "attachment_count_exceeded"
+    });
+  }
+  const totalSize = [...existing, ...additions]
+    .reduce((total, attachment) => total + attachment.size, 0);
+  if (totalSize > MAX_TOTAL_ATTACHMENT_SIZE) {
+    throw Object.assign(new Error("attachment_size_exceeded"), {
+      statusCode: 400,
+      publicCode: "attachment_size_exceeded"
+    });
+  }
+}
+
 function mapFasahAppointment(appointment) {
   return {
     id: appointment.id,
@@ -340,6 +363,7 @@ function mapTrip(trip) {
     cargoDescription: trip.cargoDescription || null,
     cargoWaybillNumber: trip.cargoWaybillNumber || null,
     clientRate: trip.clientRate ? trip.clientRate.toString() : null,
+    clearanceInvoiceCost: trip.customsClearance?.clearanceInvoiceCost?.toString() || null,
     driverFee: trip.driverFee ? trip.driverFee.toString() : null,
     billingStatus: trip.billingStatus || "UNBILLED",
     invoiceId: trip.invoiceId || null,
@@ -962,6 +986,14 @@ router.post("/trucks/import", requireAdmin, async (req, res) => {
 
 router.post("/clearances/manual", requireAdmin, async (req, res) => {
   const attachments = parseManualAttachments(req.body?.attachments);
+  const invoiceAttachments = parseManualAttachments(
+    req.body?.clearanceInvoiceAttachment ? [req.body.clearanceInvoiceAttachment] : []
+  );
+  const newAttachments = [
+    ...addClearanceAttachmentCategories(attachments, "DOCUMENT"),
+    ...addClearanceAttachmentCategories(invoiceAttachments, "CLEARANCE_INVOICE")
+  ];
+  enforceClearanceAttachmentLimits([], newAttachments);
   const parsed = manualClearanceSchema.safeParse(req.body);
   if (!parsed.success) {
     const confirmationRequired = parsed.error.issues.some(issue => issue.path[0] === "clearanceConfirmed");
@@ -1004,8 +1036,8 @@ router.post("/clearances/manual", requireAdmin, async (req, res) => {
         clearanceInvoiceCost: parsed.data.clearanceInvoiceCost || null,
         containerId: container.id,
         portId: port.id,
-        ...(attachments.length ? {
-          attachments: { create: attachments }
+        ...(newAttachments.length ? {
+          attachments: { create: newAttachments }
         } : {})
       },
       include: { container: true, port: true, attachments: { select: attachmentMetadataSelect } }
@@ -1015,7 +1047,8 @@ router.post("/clearances/manual", requireAdmin, async (req, res) => {
       containerNumber: container.containerNumber,
       status: created.status,
       clearanceInvoiceCost: created.clearanceInvoiceCost?.toString() || null,
-      attachmentCount: attachments.length
+      attachmentCount: newAttachments.length,
+      clearanceInvoiceAttachmentCount: invoiceAttachments.length
     });
     return created;
   });
@@ -1024,6 +1057,13 @@ router.post("/clearances/manual", requireAdmin, async (req, res) => {
 
 router.patch("/clearances/:id", requireAdmin, async (req, res) => {
   const attachments = parseManualAttachments(req.body?.attachments);
+  const invoiceAttachments = parseManualAttachments(
+    req.body?.clearanceInvoiceAttachment ? [req.body.clearanceInvoiceAttachment] : []
+  );
+  const newAttachments = [
+    ...addClearanceAttachmentCategories(attachments, "DOCUMENT"),
+    ...addClearanceAttachmentCategories(invoiceAttachments, "CLEARANCE_INVOICE")
+  ];
   const parsed = manualClearanceSchema.safeParse(req.body);
   if (!parsed.success) {
     const confirmationRequired = parsed.error.issues.some(issue => issue.path[0] === "clearanceConfirmed");
@@ -1038,7 +1078,7 @@ router.patch("/clearances/:id", requireAdmin, async (req, res) => {
       include: {
         container: true,
         trip: { select: { id: true } },
-        attachments: { select: { id: true, size: true } }
+        attachments: { select: { id: true, size: true, category: true } }
       }
     });
     if (!current) return null;
@@ -1060,17 +1100,13 @@ router.patch("/clearances/:id", requireAdmin, async (req, res) => {
       });
     }
 
-    if (current.attachments.length + attachments.length > MAX_ATTACHMENTS) {
-      throw Object.assign(new Error("attachment_count_exceeded"), {
-        statusCode: 400,
-        publicCode: "attachment_count_exceeded"
-      });
-    }
-    if (current.attachments.reduce((total, attachment) => total + attachment.size, 0) +
-        attachments.reduce((total, attachment) => total + attachment.size, 0) > MAX_TOTAL_ATTACHMENT_SIZE) {
-      throw Object.assign(new Error("attachment_size_exceeded"), {
-        statusCode: 400,
-        publicCode: "attachment_size_exceeded"
+    const retainedAttachments = invoiceAttachments.length
+      ? current.attachments.filter(attachment => attachment.category !== "CLEARANCE_INVOICE")
+      : current.attachments;
+    enforceClearanceAttachmentLimits(retainedAttachments, newAttachments);
+    if (invoiceAttachments.length) {
+      await tx.operationAttachment.deleteMany({
+        where: { clearanceId: current.id, category: "CLEARANCE_INVOICE" }
       });
     }
 
@@ -1118,7 +1154,7 @@ router.patch("/clearances/:id", requireAdmin, async (req, res) => {
         clearanceInvoiceCost: parsed.data.clearanceInvoiceCost || null,
         containerId: container.id,
         portId: port.id,
-        ...(attachments.length ? { attachments: { create: attachments } } : {})
+        ...(newAttachments.length ? { attachments: { create: newAttachments } } : {})
       },
       include: { container: true, port: true, attachments: { select: attachmentMetadataSelect } }
     });
@@ -1137,7 +1173,8 @@ router.patch("/clearances/:id", requireAdmin, async (req, res) => {
       containerNumber: container.containerNumber,
       status: updated.status,
       clearanceInvoiceCost: updated.clearanceInvoiceCost?.toString() || null,
-      attachmentCount: attachments.length
+      attachmentCount: newAttachments.length,
+      clearanceInvoiceAttachmentCount: invoiceAttachments.length
     });
     return updated;
   }, { isolationLevel: "Serializable" });
@@ -2161,20 +2198,28 @@ router.post("/invoices", requireAdmin, async (req, res) => {
         customerId: customer.id,
         billingStatus: "UNBILLED",
         cancelledAt: null
-      }
+      },
+      include: { customsClearance: { select: { declarationNumber: true, clearanceInvoiceCost: true } } }
     });
 
     if (trips.length === 0) {
       throw Object.assign(new Error("no_eligible_trips"), { statusCode: 400, publicCode: "no_eligible_trips" });
     }
 
-    const subtotal = trips.reduce((acc, trip) => {
-      return acc + (trip.clientRate ? Number(trip.clientRate) : 0);
-    }, 0);
-
     const taxRate = parsed.data.taxRate;
-    const taxAmount = Number(((subtotal * taxRate) / 100).toFixed(2));
-    const totalAmount = Number((subtotal + taxAmount).toFixed(2));
+    const {
+      subtotal,
+      taxAmount,
+      totalAmount,
+      clearanceLineItems
+    } = calculateTripInvoiceAmounts(trips, taxRate);
+    if (subtotal * 100 > MAX_INVOICE_AMOUNT_CENTS ||
+        totalAmount * 100 > MAX_INVOICE_AMOUNT_CENTS) {
+      throw Object.assign(new Error("invoice_amount_too_large"), {
+        statusCode: 400,
+        publicCode: "invoice_amount_too_large"
+      });
+    }
 
     let invoiceNumber = parsed.data.customInvoiceNumber;
     if (!invoiceNumber) {
@@ -2195,11 +2240,15 @@ router.post("/invoices", requireAdmin, async (req, res) => {
         notes: parsed.data.notes || null,
         trips: {
           connect: trips.map(t => ({ id: t.id }))
-        }
+        },
+        ...(clearanceLineItems.length ? {
+          lineItems: { create: clearanceLineItems }
+        } : {})
       },
       include: {
         customer: true,
-        trips: { include: tripInclude }
+        trips: { include: tripInclude },
+        lineItems: true
       }
     });
 

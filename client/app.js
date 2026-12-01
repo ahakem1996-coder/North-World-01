@@ -533,6 +533,12 @@ const TRANSLATIONS = Object.freeze({
   "حجم الطلب أكبر من الحد المسموح. قلّل حجم المرفقات.": "The request exceeds the maximum size. Reduce the attachment size.",
   "تعذر قراءة بيانات الطلب.": "The request data could not be read.",
   "مستندات الفسح (PDF أو JPG أو PNG)": "Clearance Documents (PDF, JPG, or PNG)",
+  "رفع فاتورة الفسح (PDF أو JPG أو PNG)": "Upload Clearance Invoice (PDF, JPG, or PNG)",
+  "فاتورة الفسح تُضاف كبند مستقل في فاتورة العميل وتُحفظ في الأرشيف.": "The clearance invoice is added as a separate line on the customer invoice and saved in the archive.",
+  "فاتورة الفسح": "Clearance Invoice",
+  "تكلفة فاتورة الفسح": "Clearance Invoice Cost",
+  "الأجرة وتكلفة الفسح (ريال)": "Freight and Clearance Cost (SAR)",
+  "حتى 4 مستندات بالإضافة إلى فاتورة الفسح، وبإجمالي 8 MB (الملف الواحد حتى 5 MB).": "Up to 4 clearance documents plus the clearance invoice, 8 MB combined (up to 5 MB per file).",
   "مستندات وثيقة النقل (PDF أو JPG أو PNG)": "Transport Document Files (PDF, JPG, or PNG)",
   "حتى 4 ملفات، بإجمالي 8 MB (الملف الواحد حتى 5 MB).": "Up to 4 files, 8 MB total (up to 5 MB per file).",
   "المرفقات المحفوظة": "Saved Attachments",
@@ -540,6 +546,7 @@ const TRANSLATIONS = Object.freeze({
   "مرفقات وثيقة النقل": "Transport document attachments",
   "تنزيل": "Download",
   "اختر 4 ملفات كحد أقصى.": "Choose no more than 4 files.",
+  "يمكن رفع 4 مستندات فسح وفاتورة فسح واحدة كحد أقصى.": "You can upload up to 4 clearance documents and one clearance invoice.",
   "حجم الملف الواحد لا يتجاوز 5 MB.": "Each file must be 5 MB or smaller.",
   "إجمالي المرفقات لا يتجاوز 8 MB.": "Attachments must total 8 MB or less.",
   "ارفع ملفات PDF أو JPG أو PNG فقط.": "Upload PDF, JPG, or PNG files only.",
@@ -2482,6 +2489,7 @@ function beginClearanceEdit(id) {
   pendingFasahAppointmentId = null;
   const form = $("#clearance-form");
   form.reset();
+  $("#clearance-invoice-existing").innerHTML = "";
   for (const [field, value] of Object.entries({
     declarationNumber: clearance.declarationNumber,
     containerNumber: clearance.containerNumber,
@@ -2500,6 +2508,10 @@ function beginClearanceEdit(id) {
   cityInput.required = Boolean(clearance.port && !knownCity);
   $("#clearance-port-city-field").classList.toggle("hidden", Boolean(knownCity) || !clearance.port);
   $("#clearance-declaration-field").classList.remove("hidden");
+  $("#clearance-invoice-existing").innerHTML = renderAttachmentLinks(
+    (clearance.attachments || []).filter(file => file.category === "CLEARANCE_INVOICE"),
+    "فاتورة الفسح"
+  );
   $("#clearance-confirmed").checked = false;
   $("#clearance-submit-button").textContent = translateText("حفظ تعديلات الفسح");
   $("#cancel-clearance-edit").classList.remove("hidden");
@@ -2512,6 +2524,7 @@ function cancelClearanceEdit() {
   editingClearanceId = null;
   pendingFasahAppointmentId = null;
   $("#clearance-form").reset();
+  $("#clearance-invoice-existing").innerHTML = "";
   $("#clearance-declaration-field").classList.remove("hidden");
   $("#clearance-submit-button").textContent = translateText("إضافة بيانات الفسح");
   $("#cancel-clearance-edit").classList.add("hidden");
@@ -2527,7 +2540,10 @@ function fillClearanceFormFromAppointment(appointment, appointmentId = null, res
 
   pendingFasahAppointmentId = appointmentId;
   const form = $("#clearance-form");
-  if (resetForm) form.reset();
+  if (resetForm) {
+    form.reset();
+    $("#clearance-invoice-existing").innerHTML = "";
+  }
   if (declarationNumber) form.elements.namedItem("declarationNumber").value = declarationNumber;
   if (containerNumber) form.elements.namedItem("containerNumber").value = containerNumber;
   if (resetForm) {
@@ -2721,7 +2737,8 @@ async function renderFasahResults(query) {
         <div class="detail-item"><small>الميناء</small><strong>${escapeHtml(item.port)}</strong></div>
         <div class="detail-item"><small>تاريخ الفسح</small><strong>${formatDate(item.clearedAt)}</strong></div>
       </div>
-      ${renderAttachmentLinks(item.attachments, "مرفقات الفسح")}
+      ${renderAttachmentLinks((item.attachments || []).filter(file => file.category === "CLEARANCE_INVOICE"), "فاتورة الفسح")}
+      ${renderAttachmentLinks((item.attachments || []).filter(file => file.category !== "CLEARANCE_INVOICE"), "مرفقات الفسح")}
       <div class="result-card-actions"><button class="button button-light" data-action="edit-clearance" data-id="${escapeHtml(item.id)}" ${alreadyIssued ? "disabled title=\"لا يمكن تعديل سجل مرتبط برحلة\"" : ""}>تعديل بيانات الفسح</button>${alreadyIssued
         ? `<span class="status-pill status-neutral">تم إصدار وثيقة لهذا البيان</span>`
         : `<button class="button button-primary" data-action="issue-clearance" data-id="${escapeHtml(item.id)}" ${item.status !== "CLEARED" ? "disabled" : ""}>إنشاء طلب رحلة <span>←</span></button>`}
@@ -3248,7 +3265,14 @@ function getFilteredArchiveDocs(query = "") {
         (clearanceTo && (!clearanceDate || clearanceDate > clearanceTo))) return false;
     if (customer && !String(doc.customerName || "").toLowerCase().includes(customer)) return false;
     const truck = truckForTrip(doc);
-    return [doc.documentNumber, doc.declarationNumber, doc.containerNumber, truck?.plateNumber, doc.customerName]
+    return [
+      doc.documentNumber,
+      doc.declarationNumber,
+      doc.containerNumber,
+      truck?.plateNumber,
+      doc.customerName,
+      ...(doc.clearanceAttachments || []).map(file => file.name)
+    ]
       .some(value => String(value || "").toLowerCase().includes(term));
   }));
 }
@@ -3286,7 +3310,7 @@ function renderArchive(query = "") {
       <label class="archive-select-cell"><input type="checkbox" data-archive-select data-id="${escapeHtml(doc.tripId)}" ${selectedArchiveTripIds.has(doc.tripId) ? "checked" : ""} aria-label="${translateText("تحديد العملية")} ${escapeHtml(documentLabel(doc))}"></label>
       <div><h3>${escapeHtml(documentLabel(doc))}</h3><p>تاريخ الإصدار: ${doc.status === "DRAFT" ? "لم يصدر بعد" : formatDate(doc.issuedAt)}</p></div>
       <div><span class="status-pill ${status.className}">${status.text}</span><p>${escapeHtml(doc.declarationNumber)}</p></div>
-      <div class="archive-meta">الحاوية: ${escapeHtml(doc.containerNumber)} · اللوحة: ${escapeHtml(truck?.plateNumber || "—")}<br>العميل: ${escapeHtml(doc.customerName)} · السائق: ${escapeHtml(driver?.name || "—")}${renderAttachmentLinks(doc.attachments, "مرفقات وثيقة النقل")}</div>
+      <div class="archive-meta">الحاوية: ${escapeHtml(doc.containerNumber)} · اللوحة: ${escapeHtml(truck?.plateNumber || "—")}<br>العميل: ${escapeHtml(doc.customerName)} · السائق: ${escapeHtml(driver?.name || "—")}${renderAttachmentLinks((doc.clearanceAttachments || []).filter(file => file.category === "CLEARANCE_INVOICE"), "فاتورة الفسح")}${renderAttachmentLinks(doc.attachments, "مرفقات وثيقة النقل")}</div>
       <div class="archive-actions"><button class="button button-secondary" data-action="pdf" data-id="${escapeHtml(doc.id)}">عرض / PDF</button>${doc.returnedAt || doc.cancelledAt ? "" : `<label class="eir-field">رقم إيصال EIR (اختياري)<input type="text" data-return-eir autocomplete="off"></label>`}${doc.cancelledAt ? `<span class="status-pill status-maintenance">${translateText("الملغاة")}</span>` : `<button class="button button-light" data-action="return" data-id="${escapeHtml(doc.id)}" ${doc.returnedAt ? "disabled" : ""}>تسجيل الإعادة</button>`}</div>
     </article>`;
   }).join("");
@@ -4153,18 +4177,35 @@ async function handleClearanceSubmit(event) {
   if (values.status === "CLEARED" && !values.clearedAt) {
     return showToast("أدخل تاريخ الفسح للحاوية المفسوحة.", true);
   }
+  const selectedAttachments = [
+    ...Array.from($("#clearance-attachments").files || []),
+    ...Array.from($("#clearance-invoice-attachment").files || [])
+  ];
+  if (selectedAttachments.length > 5) {
+    return showToast("يمكن رفع 4 مستندات فسح وفاتورة فسح واحدة كحد أقصى.", true);
+  }
+  if (selectedAttachments.reduce((total, file) => total + file.size, 0) > 8 * 1024 * 1024) {
+    return showToast("إجمالي المرفقات لا يتجاوز 8 MB.", true);
+  }
   try {
     const attachments = await encodeSelectedAttachments($("#clearance-attachments"));
+    const clearanceInvoiceAttachments = await encodeSelectedAttachments($("#clearance-invoice-attachment"));
     const clearance = await apiRequest(
       isEditing ? `/api/clearances/${encodeURIComponent(clearanceId)}` : "/api/clearances/manual",
       {
         method: isEditing ? "PATCH" : "POST",
-        body: { ...values, clearanceConfirmed: $("#clearance-confirmed").checked, attachments }
+        body: {
+          ...values,
+          clearanceConfirmed: $("#clearance-confirmed").checked,
+          attachments,
+          clearanceInvoiceAttachment: clearanceInvoiceAttachments[0] || null
+        }
       }
     );
     editingClearanceId = null;
     pendingFasahAppointmentId = null;
     form.reset();
+    $("#clearance-invoice-existing").innerHTML = "";
     $("#clearance-declaration-field").classList.remove("hidden");
     $("#clearance-submit-button").textContent = translateText("إضافة بيانات الفسح");
     $("#cancel-clearance-edit").classList.add("hidden");
@@ -5006,16 +5047,17 @@ function renderUnbilledTripsForCustomer(customerName) {
     const refNumber = trip.declarationNumber || trip.cargoWaybillNumber || trip.documentNumber || "—";
     const cargoLabel = trip.containerNumber || trip.cargoDescription || "—";
     const rateVal = trip.clientRate ? Number(trip.clientRate) : 0;
+    const clearanceCost = Number(trip.clearanceInvoiceCost || 0);
 
     return `
       <tr>
-        <td><input type="checkbox" class="trip-invoice-check" value="${escapeHtml(trip.tripId)}" data-rate="${rateVal}" checked></td>
+        <td><input type="checkbox" class="trip-invoice-check" value="${escapeHtml(trip.tripId)}" data-rate="${rateVal}" data-clearance-cost="${clearanceCost}" checked></td>
         <td>${formatDate(trip.issuedAt)}</td>
         <td><span class="status-pill ${trip.tripType === "DOMESTIC" ? "status-domestic" : "status-port"}">${translateText(tripTypeLabel)}</span></td>
         <td>${escapeHtml(refNumber)}</td>
         <td>${escapeHtml(cargoLabel)}</td>
         <td>${escapeHtml(trip.origin || "—")} ← ${escapeHtml(trip.destination || "—")}</td>
-        <td><strong>${rateVal ? `${rateVal.toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س` : `<span style="color: #b91c1c;">(غير محدد)</span>`}</strong></td>
+        <td><strong>${rateVal ? `${rateVal.toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س` : `<span style="color: #b91c1c;">(غير محدد)</span>`}</strong>${clearanceCost ? `<br><small>${translateText("فاتورة الفسح")}: ${clearanceCost.toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</small>` : ""}</td>
       </tr>
     `;
   }).join("");
@@ -5029,7 +5071,9 @@ function calculateInvoiceWizardTotals() {
   const itemCount = isManual ? manualInvoiceItems.length : checkedTrips.length;
   const subtotalCents = isManual
     ? manualInvoiceItems.reduce((sum, item) => sum + Math.round(Number(item.amount) * 100), 0)
-    : checkedTrips.reduce((sum, checkbox) => sum + Math.round(Number(checkbox.dataset.rate || 0) * 100), 0);
+    : checkedTrips.reduce((sum, checkbox) =>
+      sum + Math.round(Number(checkbox.dataset.rate || 0) * 100) +
+        Math.round(Number(checkbox.dataset.clearanceCost || 0) * 100), 0);
   const subtotal = subtotalCents / 100;
   const taxRateValue = $("#invoice-wizard-tax-rate")?.value.trim();
   const taxRate = taxRateValue === "" ? 15 : Number(taxRateValue);
@@ -5037,7 +5081,12 @@ function calculateInvoiceWizardTotals() {
   const taxAmountCents = isManual
     ? manualInvoiceItems.reduce((sum, item) =>
       sum + Math.round(Number(item.taxAmount) * 100), 0)
-    : Math.round(subtotalCents * taxRate / 100);
+    : checkedTrips.reduce((sum, checkbox) => {
+      const freightCents = Math.round(Number(checkbox.dataset.rate || 0) * 100);
+      const clearanceCents = Math.round(Number(checkbox.dataset.clearanceCost || 0) * 100);
+      return sum + Math.round(freightCents * taxRate / 100) +
+        Math.round(clearanceCents * taxRate / 100);
+    }, 0);
   const taxAmount = taxAmountCents / 100;
   const total = (subtotalCents + taxAmountCents) / 100;
 
@@ -5256,27 +5305,43 @@ function openPrintableInvoice(invoiceId) {
   const trips = inv.trips || [];
   const lineItems = inv.lineItems || [];
   const taxRate = Number(inv.taxRate || 15);
-  const tripRowsHtml = trips.map((trip, idx) => {
+  const tripRowsHtml = trips.flatMap(trip => {
     const tripTypeLabel = trip.tripType === "DOMESTIC" ? "نقل داخلي" : "نقل ميناء";
     const refNumber = trip.declarationNumber || trip.cargoWaybillNumber || trip.documentNumber || "—";
     const cargoLabel = trip.containerNumber || trip.cargoDescription || "—";
     const rateVal = trip.clientRate ? Number(trip.clientRate) : 0;
-    const lineVat = Number((rateVal * taxRate / 100).toFixed(2));
-    const description = `${tripTypeLabel} - ${escapeHtml(refNumber)} - ${escapeHtml(cargoLabel)}`;
+    const clearanceCost = Number(trip.clearanceInvoiceCost || 0);
     const fromTo = `من ${escapeHtml(trip.origin || trip.port || "—")} إلى ${escapeHtml(trip.destination || "—")}`;
-
+    const rows = [{
+      description: `${tripTypeLabel} - ${escapeHtml(refNumber)} - ${escapeHtml(cargoLabel)}`,
+      fromTo,
+      unit: "عدد",
+      amount: rateVal
+    }];
+    if (clearanceCost > 0) {
+      rows.push({
+        description: `${translateText("تكلفة فاتورة الفسح")} - ${translateText("بيان جمركي:")} ${escapeHtml(refNumber)} - ${escapeHtml(cargoLabel)}`,
+        fromTo: escapeHtml(trip.origin || trip.port || "—"),
+        unit: translateText("فاتورة الفسح"),
+        amount: clearanceCost
+      });
+    }
+    return rows;
+  }).map((row, idx) => {
+    const amountCents = Math.round(row.amount * 100);
+    const lineVat = Math.round(amountCents * taxRate / 100) / 100;
     return `
       <tr>
         <td style="text-align: center;">${idx + 1}</td>
-        <td>${description}</td>
-        <td>${fromTo}</td>
-        <td class="inv-number">عدد</td>
+        <td>${row.description}</td>
+        <td>${row.fromTo}</td>
+        <td class="inv-number">${row.unit}</td>
         <td class="inv-number">1</td>
-        <td class="inv-number">${rateVal.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
-        <td class="inv-number">${rateVal.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+        <td class="inv-number">${row.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+        <td class="inv-number">${row.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
         <td class="inv-number">${taxRate.toFixed(0)}%</td>
         <td class="inv-number">${lineVat.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
-        <td class="inv-number">${(rateVal + lineVat).toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+        <td class="inv-number">${(row.amount + lineVat).toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
       </tr>
     `;
   }).join("");

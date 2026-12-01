@@ -62,6 +62,7 @@ export function attachmentMetadata(attachment) {
     id: attachment.id,
     name: attachment.originalName,
     contentType: attachment.contentType,
-    size: attachment.size
+    size: attachment.size,
+    category: attachment.category || "DOCUMENT"
   };
 }
