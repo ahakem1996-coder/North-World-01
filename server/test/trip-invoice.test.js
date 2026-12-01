@@ -39,7 +39,7 @@ test("trip invoices omit a clearance line when no clearance cost exists", () => 
   assert.deepEqual(result.clearanceLineItems, []);
 });
 
-test("trip invoices include empty return invoices as separately taxed line items", () => {
+test("trip invoices use the empty return supplier total as a separately taxed line item", () => {
   const result = calculateTripInvoiceAmounts([{
     id: "trip-1",
     clientRate: "100.00",
@@ -48,22 +48,22 @@ test("trip invoices include empty return invoices as separately taxed line items
   }], 15, [{
     tripId: "trip-1",
     invoiceNumber: "261201174051300",
-    amount: "37.00"
+    amount: "43.70"
   }]);
 
-  assert.equal(result.subtotal, 137);
-  assert.equal(result.taxAmount, 20.55);
-  assert.equal(result.totalAmount, 157.55);
+  assert.equal(result.subtotal, 143.7);
+  assert.equal(result.taxAmount, 21.56);
+  assert.equal(result.totalAmount, 165.26);
   assert.deepEqual(result.emptyReturnLineItems, [{
     description: "تكلفة فاتورة إعادة الفارغ - رقم 261201174051300",
     fromTo: "TIIU 8838355",
     unit: "فاتورة إعادة الفارغ",
     quantity: 1,
-    unitPrice: 37,
-    amount: 37,
+    unitPrice: 43.7,
+    amount: 43.7,
     taxRate: 15,
-    taxAmount: 5.55,
-    totalAmount: 42.55
+    taxAmount: 6.56,
+    totalAmount: 50.26
   }]);
 });
 

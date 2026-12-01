@@ -461,6 +461,7 @@ model FasahAppointment {
 
 model EmptyReturnInvoice {
   id                           String                @id @default(cuid())
+  customerName                 String?
   appointmentReferenceNumber   String
   appointmentDate              DateTime?             @db.Date
   appointmentTime              String?

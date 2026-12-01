@@ -252,25 +252,23 @@
             <form id="empty-return-review-form" class="inline-form hidden">
               <div class="form-section-title full-field"><div><h3>بيانات تذكرة الموعد</h3></div></div>
               <label class="field">رقم مرجع الموعد<input name="appointmentReferenceNumber" required maxlength="80"></label>
+              <label class="field">رقم الحاوية في تذكرة إعادة الفارغ<input name="appointmentContainerNumber" required maxlength="32"></label>
               <label class="field">تاريخ الموعد<input name="appointmentDate" type="date"></label>
               <label class="field">وقت الموعد<input name="appointmentTime" type="time"></label>
               <label class="field">الميناء<input name="appointmentPortName" maxlength="160"></label>
               <label class="field">المنطقة / البوابة<input name="appointmentZoneGateName" maxlength="160"></label>
-              <label class="field">حاوية الموعد<input name="appointmentContainerNumber" maxlength="32"></label>
               <label class="field">لوحة المركبة<input name="appointmentVehiclePlateNumber" maxlength="64"></label>
               <label class="field">السائق<input name="appointmentDriverName" maxlength="160"></label>
-              <label class="field">جوال السائق<input name="appointmentDriverMobileNumber" maxlength="32"></label>
+              <label class="field">جوال السائق<input name="appointmentDriverMobileNumber" maxlength="32" inputmode="tel" placeholder="9665xxxxxxxx"></label>
+              <label class="field full-field">اسم العميل<input name="customerName" required maxlength="160" placeholder="يُملأ تلقائياً من رحلة مسجلة على الحاوية ويمكن تعديله" list="customer-list"></label>
               <div class="form-section-title full-field section-spaced"><div><h3>بيانات الفاتورة</h3></div></div>
               <label class="field">رقم الفاتورة<input name="invoiceNumber" required maxlength="80"></label>
               <label class="field">الرقم الداخلي<input name="internalInvoiceNumber" maxlength="80"></label>
               <label class="field">مرجع الموعد في الفاتورة<input name="invoiceAppointmentReference" maxlength="80"></label>
-              <label class="field">حاوية الفاتورة<input name="invoiceContainerNumber" required maxlength="32"></label>
+              <label class="field">رقم الحاوية في الفاتورة<input name="invoiceContainerNumber" required maxlength="32"></label>
               <label class="field">تاريخ السداد<input name="paymentDate" type="date"></label>
               <label class="field">آخر موعد للسداد<input name="paymentDeadline" type="date"></label>
-              <label class="field">المبلغ قبل الضريبة (ريال)<input name="invoiceSubtotal" type="number" min="0.01" step="0.01" required></label>
-              <label class="field">نسبة الضريبة %<input name="invoiceTaxRate" type="number" min="0" max="100" step="0.01" required></label>
-              <label class="field">مبلغ الضريبة (ريال)<input name="invoiceTaxAmount" type="number" min="0" step="0.01" required></label>
-              <label class="field">الإجمالي (ريال)<input name="invoiceTotalAmount" type="number" min="0.01" step="0.01" required></label>
+              <label class="field">إجمالي التكلفة كما في الفاتورة (ريال)<input name="invoiceTotalAmount" type="number" min="0.01" step="0.01" readonly required></label>
               <div id="empty-return-mismatch" class="search-hint full-field hidden" role="alert"></div>
               <label class="field full-field">ربط برحلة غير مفوترة<select name="tripId" id="empty-return-trip-select"><option value="">حفظ دون ربط برحلة</option></select><small class="file-hint">تظهر الرحلات التي تطابق حاوية الفاتورة فقط. عند اختلاف بيانات الموعد والفاتورة، راجع التنبيه واختر الربط يدوياً.</small></label>
               <div class="inline-form-actions full-field"><button id="empty-return-save-button" class="button button-primary" type="submit">حفظ الموعد والفاتورة</button><button id="empty-return-cancel-review" class="button button-light" type="button">إلغاء المراجعة</button></div>
@@ -278,7 +276,7 @@
           </section>
           <section class="panel">
             <div class="panel-heading"><div><h2>سجل مواعيد وفواتير إعادة الفارغ</h2><p>الفواتير المرتبطة برحلة غير مفوترة تُدرج تلقائياً كبند في فاتورة العميل.</p></div><span id="empty-return-count" class="record-count">0</span></div>
-            <div class="table-scroll"><table class="expense-table"><thead><tr><th>مرجع الموعد</th><th>حاوية الموعد</th><th>رقم الفاتورة / المرجع</th><th>حاوية الفاتورة</th><th>المبلغ قبل الضريبة</th><th>الرحلة / حالة الفوترة</th><th>المرفقات</th><th>ربط الرحلة</th></tr></thead><tbody id="empty-return-rows"></tbody></table></div>
+            <div class="table-scroll"><table class="expense-table"><thead><tr><th>مرجع الموعد</th><th>حاوية الموعد</th><th>رقم الفاتورة / المرجع</th><th>حاوية الفاتورة</th><th>إجمالي فاتورة المورد</th><th>العميل / الرحلة</th><th>المرفقات</th><th>ربط الرحلة</th></tr></thead><tbody id="empty-return-rows"></tbody></table></div>
           </section>
         </section>
 
@@ -541,7 +539,7 @@
                         <th>المسار (من ← إلى)</th>
                         <th>الأجرة وتكلفة الفسح (ريال)</th>
                         <th>رقم فاتورة إعادة الفارغ</th>
-                        <th>مبلغها قبل الضريبة (ريال)</th>
+                        <th>إجمالي فاتورة إعادة الفارغ (ريال)</th>
                       </tr>
                     </thead>
                     <tbody id="invoice-unbilled-rows">
@@ -549,7 +547,7 @@
                     </tbody>
                   </table>
                 </div>
-                <p class="search-hint">اكتب القيمة قبل ضريبة العميل، مثل تكلفة فاتورة الفسح.</p>
+                <p class="search-hint">يُدرج إجمالي فاتورة المورد كبند في فاتورة العميل، ثم تُحسب ضريبة العميل.</p>
               </div>
 
               <div id="invoice-manual-mode" class="wizard-trips-section hidden">
@@ -630,7 +628,7 @@
           <section class="panel fleet-panel"><div class="panel-heading"><div><h2>السيارات والسائقون</h2><p><span id="truck-count">0</span> سيارة — رقم اللوحة والسائق والحالة</p></div><div class="fleet-panel-tools"><span id="truck-selection-count" class="selection-count hidden"></span><button id="delete-selected-trucks" class="button button-danger bulk-delete-button" type="button" disabled>حذف المحدد</button><button id="clear-selected-trucks" class="button button-light selection-clear hidden" type="button">إلغاء التحديد</button><label class="compact-search"><span>⌕</span><input id="truck-filter" type="search" placeholder="ابحث عن سيارة أو سائق"></label></div></div><div class="table-scroll"><table><thead><tr><th><input id="select-all-trucks" class="select-checkbox" type="checkbox" aria-label="تحديد السيارات الظاهرة"></th><th>رقم الأسطول</th><th>رقم السيارة (حروف وأرقام)</th><th>الرقم التسلسلي</th><th>الموديل</th><th>اسم السائق</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody id="truck-rows"></tbody></table></div></section>
           <div class="page-heading subheading"><div><h2>السائقون</h2><p>قائمة السائقين المسجلين وحالة نشاطهم.</p></div><div class="page-heading-actions"><button id="import-drivers-button" class="button button-light" type="button">رفع سائقين من Excel</button><button class="button button-light" type="button" data-import-template="drivers">تنزيل نموذج السائقين</button><button id="toggle-driver-form" class="button button-secondary" type="button">＋ إضافة سائق</button></div></div>
           <input id="import-drivers-file" class="hidden" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
-          <div id="driver-form-wrap" class="panel inline-form-wrap hidden"><form id="driver-form" class="inline-form"><label class="field">اسم السائق<input name="name" required placeholder="اسم السائق"></label><label class="field">رقم الهوية / الإقامة<input name="nationalId" required placeholder="رقم الهوية"></label><label class="field">رقم الجوال<input name="phone" required placeholder="05xxxxxxxx"></label><label class="field">رقم جواز السفر<input name="passportNumber" required maxlength="64" placeholder="رقم جواز السفر"></label><div class="inline-form-actions"><button id="driver-submit-button" class="button button-primary" type="submit">حفظ السائق</button><button id="cancel-driver-edit" class="button button-light hidden" type="button">إلغاء التعديل</button></div></form></div>
+          <div id="driver-form-wrap" class="panel inline-form-wrap hidden"><form id="driver-form" class="inline-form"><label class="field">اسم السائق<input name="name" required placeholder="اسم السائق"></label><label class="field">رقم الهوية / الإقامة<input name="nationalId" required placeholder="رقم الهوية"></label><label class="field">رقم الجوال<input name="phone" required placeholder="9665xxxxxxxx"><small class="file-hint">يُحفظ رقم الجوال دائماً بصيغة 9665xxxxxxxx.</small></label><label class="field">رقم جواز السفر<input name="passportNumber" required maxlength="64" placeholder="رقم جواز السفر"></label><div class="inline-form-actions"><button id="driver-submit-button" class="button button-primary" type="submit">حفظ السائق</button><button id="cancel-driver-edit" class="button button-light hidden" type="button">إلغاء التعديل</button></div></form></div>
           <section class="panel fleet-panel"><div class="panel-heading"><div><h2>السائقون</h2><p><span id="driver-count">0</span> سائقاً مسجلاً</p></div><div class="fleet-panel-tools"><span id="driver-selection-count" class="selection-count hidden"></span><button id="delete-selected-drivers" class="button button-danger bulk-delete-button" type="button" disabled>حذف المحدد</button><button id="clear-selected-drivers" class="button button-light selection-clear hidden" type="button">إلغاء التحديد</button><label class="compact-search"><span>⌕</span><input id="driver-filter" type="search" placeholder="ابحث عن سائق"></label></div></div><div class="table-scroll"><table><thead><tr><th><input id="select-all-drivers" class="select-checkbox" type="checkbox" aria-label="تحديد السائقين الظاهرين"></th><th>الاسم</th><th>رقم الهوية / الإقامة</th><th>الجوال</th><th>رقم جواز السفر</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody id="driver-rows"></tbody></table></div></section>
         </section>
 

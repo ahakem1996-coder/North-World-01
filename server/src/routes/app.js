@@ -25,6 +25,7 @@ import { extractFasahAppointmentPdf } from "../utils/fasah-appointment.js";
 import { extractEmptyReturnInvoicePdf } from "../utils/empty-return-invoice.js";
 import { extractTransportDocumentReferencePdf } from "../utils/transport-document-reference.js";
 import { calculateTripInvoiceAmounts } from "../utils/trip-invoice.js";
+import { normalizeSaudiMobilePhone } from "../utils/phone-number.js";
 import { hashPassword } from "../utils/password.js";
 
 const router = Router();
@@ -42,6 +43,9 @@ const ACTIVE_TRIP_FILTER = { emptyReturnedAt: null, cancelledAt: null };
 const MAX_IMPORT_FILE_BYTES = 3 * 1024 * 1024;
 const MAX_IMPORT_ROWS = 500;
 const MAX_ARCHIVE_PDF_MERGE_BYTES = 50 * 1024 * 1024;
+const saudiMobilePhoneSchema = z.string().trim().min(1).max(32)
+  .transform(value => normalizeSaudiMobilePhone(value) || "")
+  .pipe(z.string().regex(/^9665\d{8}$/));
 const archivePdfMergeSchema = z.object({
   tripIds: z.array(z.string().trim().min(1)).min(1).max(500)
     .refine(tripIds => new Set(tripIds).size === tripIds.length),
@@ -95,12 +99,13 @@ const fasahAppointmentSchema = z.object({
   exitSerialNumber: z.string().trim().max(80).optional().default("")
 });
 const emptyReturnInvoiceSchema = z.object({
+  customerName: z.string().trim().min(1).max(160),
   appointmentReferenceNumber: z.string().trim().min(1).max(80),
   appointmentDate: z.string().date().optional().or(z.literal("")),
   appointmentTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional().or(z.literal("")),
   appointmentPortName: z.string().trim().max(160).optional().default(""),
   appointmentZoneGateName: z.string().trim().max(160).optional().default(""),
-  appointmentContainerNumber: z.string().trim().max(32).optional().default(""),
+  appointmentContainerNumber: z.string().trim().min(1).max(32),
   appointmentVehiclePlateNumber: z.string().trim().max(64).optional().default(""),
   appointmentDriverName: z.string().trim().max(160).optional().default(""),
   appointmentDriverMobileNumber: z.string().trim().max(32).optional().default(""),
@@ -110,9 +115,6 @@ const emptyReturnInvoiceSchema = z.object({
   paymentDate: z.string().date().optional().or(z.literal("")),
   paymentDeadline: z.string().date().optional().or(z.literal("")),
   invoiceContainerNumber: z.string().trim().min(1).max(32),
-  invoiceSubtotal: z.string().trim().regex(/^\d{1,10}(?:\.\d{1,2})?$/).refine(value => Number(value) > 0),
-  invoiceTaxRate: z.string().trim().regex(/^\d{1,3}(?:\.\d{1,2})?$/),
-  invoiceTaxAmount: z.string().trim().regex(/^\d{1,10}(?:\.\d{1,2})?$/),
   invoiceTotalAmount: z.string().trim().regex(/^\d{1,10}(?:\.\d{1,2})?$/).refine(value => Number(value) > 0),
   tripId: z.string().trim().optional().default("")
 });
@@ -145,7 +147,7 @@ const MAX_INVOICE_AMOUNT_CENTS = 999999999999;
 const driverImportRowSchema = z.object({
   name: z.string().trim().min(1).max(120),
   nationalId: z.string().trim().min(1).max(32),
-  phone: z.string().trim().min(1).max(32),
+  phone: saudiMobilePhoneSchema,
   passportNumber: z.string().trim().min(1).max(64)
 });
 const truckImportRowSchema = z.object({
@@ -187,6 +189,10 @@ const tripExpenseInclude = {
 
 function normalizedUsername(value) {
   return value.trim().toLocaleLowerCase("en");
+}
+
+function normalizedContainerNumber(value) {
+  return String(value || "").replace(/\s+/g, "").toUpperCase();
 }
 
 function importFailure(code, statusCode = 400, details) {
@@ -363,6 +369,7 @@ function mapFasahAppointment(appointment) {
 function mapEmptyReturnInvoice(invoice) {
   return {
     id: invoice.id,
+    customerName: invoice.customerName || invoice.trip?.customer?.name || "",
     appointmentReferenceNumber: invoice.appointmentReferenceNumber,
     appointmentDate: invoice.appointmentDate?.toISOString().slice(0, 10) || "",
     appointmentTime: invoice.appointmentTime || "",
@@ -1419,11 +1426,14 @@ router.post("/drivers", requireAdmin, async (req, res) => {
   const schema = z.object({
     name: z.string().trim().min(1).max(120),
     nationalId: z.string().trim().min(1).max(32),
-    phone: z.string().trim().min(1).max(32),
+    phone: saudiMobilePhoneSchema,
     passportNumber: z.string().trim().min(1).max(64)
   });
   const parsed = schema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: "invalid_driver_input" });
+  if (!parsed.success) {
+    const invalidPhone = parsed.error.issues.some(issue => issue.path[0] === "phone");
+    return res.status(400).json({ error: invalidPhone ? "invalid_driver_phone" : "invalid_driver_input" });
+  }
 
   const driver = await prisma.$transaction(async tx => {
     const identityFields = ["nationalId", "passportNumber"];
@@ -1464,11 +1474,14 @@ router.patch("/drivers/:id", requireAdmin, async (req, res) => {
   const schema = z.object({
     name: z.string().trim().min(1).max(120),
     nationalId: z.string().trim().min(1).max(32),
-    phone: z.string().trim().min(1).max(32),
+    phone: saudiMobilePhoneSchema,
     passportNumber: z.string().trim().min(1).max(64)
   });
   const parsed = schema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: "invalid_driver_input" });
+  if (!parsed.success) {
+    const invalidPhone = parsed.error.issues.some(issue => issue.path[0] === "phone");
+    return res.status(400).json({ error: invalidPhone ? "invalid_driver_phone" : "invalid_driver_input" });
+  }
 
   const driver = await prisma.$transaction(async tx => {
     const current = await tx.driver.findUniqueOrThrow({ where: { id: req.params.id } });
@@ -2208,7 +2221,8 @@ router.post("/empty-return-invoices/preview", requireAdmin, async (req, res) => 
       appointmentContainerNumber: appointmentFields.exitContainerNumber || appointmentFields.entryContainerNumber,
       appointmentVehiclePlateNumber: appointmentFields.vehiclePlateNumber,
       appointmentDriverName: appointmentFields.driverName,
-      appointmentDriverMobileNumber: appointmentFields.driverMobileNumber,
+      appointmentDriverMobileNumber: normalizeSaudiMobilePhone(appointmentFields.driverMobileNumber) ||
+        appointmentFields.driverMobileNumber,
       ...invoiceFields
     }
   });
@@ -2222,30 +2236,53 @@ router.post("/empty-return-invoices", requireAdmin, async (req, res) => {
   const parsed = emptyReturnInvoiceSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "invalid_empty_return_invoice" });
 
-  await Promise.all([
+  const [appointmentFields, invoiceFields] = await Promise.all([
     extractFasahAppointmentPdf(files[0].data),
     extractEmptyReturnInvoicePdf(files[1].data)
   ]);
 
-  const subtotalCents = Math.round(Number(parsed.data.invoiceSubtotal) * 100);
-  const taxAmountCents = Math.round(Number(parsed.data.invoiceTaxAmount) * 100);
-  const totalAmountCents = Math.round(Number(parsed.data.invoiceTotalAmount) * 100);
-  if (Math.abs(subtotalCents + taxAmountCents - totalAmountCents) > 1 ||
-      Number(parsed.data.invoiceTaxRate) > 100) {
+  const ticketContainers = [
+    appointmentFields.exitContainerNumber,
+    appointmentFields.entryContainerNumber
+  ].map(normalizedContainerNumber).filter(Boolean);
+  const appointmentContainerNumber = normalizedContainerNumber(parsed.data.appointmentContainerNumber);
+  const invoiceContainerNumber = normalizedContainerNumber(parsed.data.invoiceContainerNumber);
+  if (!ticketContainers.includes(appointmentContainerNumber) ||
+      appointmentContainerNumber !== invoiceContainerNumber ||
+      invoiceContainerNumber !== normalizedContainerNumber(invoiceFields.invoiceContainerNumber)) {
+    return res.status(409).json({ error: "empty_return_container_mismatch" });
+  }
+
+  const invoiceSubtotalCents = Math.round(Number(invoiceFields.invoiceSubtotal) * 100);
+  const invoiceTaxAmountCents = Math.round(Number(invoiceFields.invoiceTaxAmount) * 100);
+  const invoiceTotalAmountCents = Math.round(Number(invoiceFields.invoiceTotalAmount) * 100);
+  if (!invoiceFields.invoiceSubtotal || !invoiceFields.invoiceTaxAmount ||
+      !invoiceFields.invoiceTotalAmount ||
+      Math.abs(invoiceSubtotalCents + invoiceTaxAmountCents - invoiceTotalAmountCents) > 1 ||
+      Math.round(Number(parsed.data.invoiceTotalAmount) * 100) !== invoiceTotalAmountCents) {
     return res.status(400).json({ error: "invalid_empty_return_invoice" });
   }
 
-  const invoiceContainerNumber = parsed.data.invoiceContainerNumber.replace(/\s+/g, "").toUpperCase();
+  const appointmentDriverMobileNumber = parsed.data.appointmentDriverMobileNumber
+    ? normalizeSaudiMobilePhone(parsed.data.appointmentDriverMobileNumber)
+    : null;
+  if (parsed.data.appointmentDriverMobileNumber && !appointmentDriverMobileNumber) {
+    return res.status(400).json({ error: "invalid_driver_phone" });
+  }
+
   try {
     const invoice = await prisma.$transaction(async tx => {
       let trip = null;
       if (parsed.data.tripId) {
         trip = await tx.trip.findUnique({
           where: { id: parsed.data.tripId },
-          include: { container: { select: { containerNumber: true } } }
+          include: {
+            container: { select: { containerNumber: true } },
+            customer: { select: { name: true } }
+          }
         });
         if (!trip || trip.tripType !== "PORT" || trip.billingStatus !== "UNBILLED" ||
-            trip.cancelledAt || trip.container?.containerNumber.replace(/\s+/g, "").toUpperCase() !== invoiceContainerNumber) {
+            trip.cancelledAt || normalizedContainerNumber(trip.container?.containerNumber) !== invoiceContainerNumber) {
           throw Object.assign(new Error("empty_return_invoice_trip_mismatch"), {
             statusCode: 400,
             publicCode: "empty_return_invoice_trip_mismatch"
@@ -2253,8 +2290,19 @@ router.post("/empty-return-invoices", requireAdmin, async (req, res) => {
         }
       }
 
+      let appointmentDriverName = parsed.data.appointmentDriverName;
+      if (appointmentDriverMobileNumber) {
+        const drivers = await tx.driver.findMany({
+          where: { phone: appointmentDriverMobileNumber, isActive: true, deletedAt: null },
+          select: { name: true },
+          take: 2
+        });
+        if (drivers.length === 1) appointmentDriverName = drivers[0].name;
+      }
+
       const created = await tx.emptyReturnInvoice.create({
         data: {
+          customerName: trip?.customer.name || parsed.data.customerName,
           appointmentReferenceNumber: parsed.data.appointmentReferenceNumber,
           appointmentDate: parsed.data.appointmentDate
             ? new Date(`${parsed.data.appointmentDate}T00:00:00.000Z`)
@@ -2264,8 +2312,8 @@ router.post("/empty-return-invoices", requireAdmin, async (req, res) => {
           appointmentZoneGateName: parsed.data.appointmentZoneGateName || null,
           appointmentContainerNumber: parsed.data.appointmentContainerNumber || null,
           appointmentVehiclePlateNumber: parsed.data.appointmentVehiclePlateNumber || null,
-          appointmentDriverName: parsed.data.appointmentDriverName || null,
-          appointmentDriverMobileNumber: parsed.data.appointmentDriverMobileNumber || null,
+          appointmentDriverName: appointmentDriverName || null,
+          appointmentDriverMobileNumber: appointmentDriverMobileNumber || null,
           invoiceNumber: parsed.data.invoiceNumber,
           internalInvoiceNumber: parsed.data.internalInvoiceNumber || null,
           invoiceAppointmentReference: parsed.data.invoiceAppointmentReference || null,
@@ -2276,10 +2324,10 @@ router.post("/empty-return-invoices", requireAdmin, async (req, res) => {
             ? new Date(`${parsed.data.paymentDeadline}T00:00:00.000Z`)
             : null,
           invoiceContainerNumber,
-          invoiceSubtotal: parsed.data.invoiceSubtotal,
-          invoiceTaxRate: parsed.data.invoiceTaxRate,
-          invoiceTaxAmount: parsed.data.invoiceTaxAmount,
-          invoiceTotalAmount: parsed.data.invoiceTotalAmount,
+          invoiceSubtotal: invoiceFields.invoiceSubtotal,
+          invoiceTaxRate: invoiceFields.invoiceTaxRate || "0",
+          invoiceTaxAmount: invoiceFields.invoiceTaxAmount,
+          invoiceTotalAmount: invoiceFields.invoiceTotalAmount,
           tripId: trip?.id || null,
           attachments: {
             create: files.map((file, index) => ({
@@ -2325,11 +2373,14 @@ router.patch("/empty-return-invoices/:id/link", requireAdmin, async (req, res) =
     if (input.data.tripId) {
       trip = await tx.trip.findUnique({
         where: { id: input.data.tripId },
-        include: { container: { select: { containerNumber: true } } }
+        include: {
+          container: { select: { containerNumber: true } },
+          customer: { select: { name: true } }
+        }
       });
       if (!trip || trip.tripType !== "PORT" || trip.billingStatus !== "UNBILLED" ||
-          trip.cancelledAt || trip.container?.containerNumber.replace(/\s+/g, "").toUpperCase() !==
-            current.invoiceContainerNumber.replace(/\s+/g, "").toUpperCase()) {
+          trip.cancelledAt || normalizedContainerNumber(trip.container?.containerNumber) !==
+            normalizedContainerNumber(current.invoiceContainerNumber)) {
         throw Object.assign(new Error("empty_return_invoice_trip_mismatch"), {
           statusCode: 400,
           publicCode: "empty_return_invoice_trip_mismatch"
@@ -2347,7 +2398,10 @@ router.patch("/empty-return-invoices/:id/link", requireAdmin, async (req, res) =
 
     const updated = await tx.emptyReturnInvoice.update({
       where: { id: current.id },
-      data: { tripId: trip?.id || null },
+      data: {
+        tripId: trip?.id || null,
+        ...(trip?.customer?.name ? { customerName: trip.customer.name } : {})
+      },
       include: {
         attachments: { select: attachmentMetadataSelect },
         trip: { include: { invoice: { select: { invoiceNumber: true } }, customer: { select: { name: true } } } }
@@ -2515,6 +2569,15 @@ router.post("/invoices", requireAdmin, async (req, res) => {
     const registeredEmptyReturnInvoices = await tx.emptyReturnInvoice.findMany({
       where: { tripId: { in: trips.map(trip => trip.id) } }
     });
+    if (registeredEmptyReturnInvoices.some(invoice =>
+      normalizedContainerNumber(invoice.invoiceContainerNumber) !==
+        normalizedContainerNumber(tripsById.get(invoice.tripId)?.container?.containerNumber)
+    )) {
+      throw Object.assign(new Error("empty_return_invoice_trip_mismatch"), {
+        statusCode: 400,
+        publicCode: "empty_return_invoice_trip_mismatch"
+      });
+    }
     const registeredTripIds = new Set(registeredEmptyReturnInvoices.map(invoice => invoice.tripId));
     if (parsed.data.emptyReturnInvoices.some(invoice => registeredTripIds.has(invoice.tripId))) {
       throw Object.assign(new Error("empty_return_invoice_already_registered"), {
@@ -2528,7 +2591,7 @@ router.post("/invoices", requireAdmin, async (req, res) => {
       ...registeredEmptyReturnInvoices.map(invoice => ({
         tripId: invoice.tripId,
         invoiceNumber: invoice.invoiceNumber,
-        amount: invoice.invoiceSubtotal.toString()
+        amount: invoice.invoiceTotalAmount.toString()
       }))
     ];
     const taxRate = parsed.data.taxRate;
