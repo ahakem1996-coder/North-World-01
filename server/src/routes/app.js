@@ -99,7 +99,7 @@ const fasahAppointmentSchema = z.object({
   exitSerialNumber: z.string().trim().max(80).optional().default("")
 });
 const emptyReturnInvoiceSchema = z.object({
-  customerName: z.string().trim().min(1).max(160),
+  customerId: z.string().trim().min(1).max(64),
   appointmentReferenceNumber: z.string().trim().min(1).max(80),
   appointmentDate: z.string().date().optional().or(z.literal("")),
   appointmentTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional().or(z.literal("")),
@@ -369,7 +369,8 @@ function mapFasahAppointment(appointment) {
 function mapEmptyReturnInvoice(invoice) {
   return {
     id: invoice.id,
-    customerName: invoice.customerName || invoice.trip?.customer?.name || "",
+    customerId: invoice.customerId || invoice.customer?.id || invoice.trip?.customerId || "",
+    customerName: invoice.customer?.name || invoice.customerName || invoice.trip?.customer?.name || "",
     appointmentReferenceNumber: invoice.appointmentReferenceNumber,
     appointmentDate: invoice.appointmentDate?.toISOString().slice(0, 10) || "",
     appointmentTime: invoice.appointmentTime || "",
@@ -618,6 +619,7 @@ async function getAppState(req) {
     isDriver ? Promise.resolve([]) : prisma.emptyReturnInvoice.findMany({
       include: {
         attachments: { select: attachmentMetadataSelect },
+        customer: { select: { id: true, name: true } },
         trip: { include: { invoice: { select: { invoiceNumber: true } }, customer: { select: { name: true } } } }
       },
       orderBy: { createdAt: "desc" }
@@ -2068,7 +2070,12 @@ router.delete("/customers/:id", requireAdmin, async (req, res) => {
   const linked = await prisma.customer.count({
     where: {
       id: req.params.id,
-      OR: [{ trips: { some: {} } }, { invoices: { some: {} } }, { rates: { some: {} } }]
+      OR: [
+        { trips: { some: {} } },
+        { invoices: { some: {} } },
+        { rates: { some: {} } },
+        { emptyReturnInvoices: { some: {} } }
+      ]
     }
   });
   if (linked) throw Object.assign(new Error("customer_in_use"), { statusCode: 409, publicCode: "customer_in_use" });
@@ -2272,6 +2279,17 @@ router.post("/empty-return-invoices", requireAdmin, async (req, res) => {
 
   try {
     const invoice = await prisma.$transaction(async tx => {
+      const customer = await tx.customer.findUnique({
+        where: { id: parsed.data.customerId },
+        select: { id: true, name: true }
+      });
+      if (!customer) {
+        throw Object.assign(new Error("empty_return_invoice_customer_not_found"), {
+          statusCode: 400,
+          publicCode: "empty_return_invoice_customer_not_found"
+        });
+      }
+
       let trip = null;
       if (parsed.data.tripId) {
         trip = await tx.trip.findUnique({
@@ -2288,6 +2306,12 @@ router.post("/empty-return-invoices", requireAdmin, async (req, res) => {
             publicCode: "empty_return_invoice_trip_mismatch"
           });
         }
+        if (trip.customerId !== customer.id) {
+          throw Object.assign(new Error("empty_return_invoice_customer_mismatch"), {
+            statusCode: 400,
+            publicCode: "empty_return_invoice_customer_mismatch"
+          });
+        }
       }
 
       let appointmentDriverName = parsed.data.appointmentDriverName;
@@ -2302,7 +2326,8 @@ router.post("/empty-return-invoices", requireAdmin, async (req, res) => {
 
       const created = await tx.emptyReturnInvoice.create({
         data: {
-          customerName: trip?.customer.name || parsed.data.customerName,
+          customerId: customer.id,
+          customerName: customer.name,
           appointmentReferenceNumber: parsed.data.appointmentReferenceNumber,
           appointmentDate: parsed.data.appointmentDate
             ? new Date(`${parsed.data.appointmentDate}T00:00:00.000Z`)
@@ -2338,6 +2363,7 @@ router.post("/empty-return-invoices", requireAdmin, async (req, res) => {
         },
         include: {
           attachments: { select: attachmentMetadataSelect },
+          customer: { select: { id: true, name: true } },
           trip: { include: { invoice: { select: { invoiceNumber: true } }, customer: { select: { name: true } } } }
         }
       });
@@ -2386,6 +2412,12 @@ router.patch("/empty-return-invoices/:id/link", requireAdmin, async (req, res) =
           publicCode: "empty_return_invoice_trip_mismatch"
         });
       }
+      if (current.customerId && trip.customerId !== current.customerId) {
+        throw Object.assign(new Error("empty_return_invoice_customer_mismatch"), {
+          statusCode: 400,
+          publicCode: "empty_return_invoice_customer_mismatch"
+        });
+      }
     } else if (current.tripId) {
       const linkedTrip = await tx.trip.findUnique({ where: { id: current.tripId } });
       if (linkedTrip?.billingStatus !== "UNBILLED") {
@@ -2400,10 +2432,14 @@ router.patch("/empty-return-invoices/:id/link", requireAdmin, async (req, res) =
       where: { id: current.id },
       data: {
         tripId: trip?.id || null,
-        ...(trip?.customer?.name ? { customerName: trip.customer.name } : {})
+        ...(trip ? {
+          customerId: trip.customerId,
+          customerName: trip.customer.name
+        } : {})
       },
       include: {
         attachments: { select: attachmentMetadataSelect },
+        customer: { select: { id: true, name: true } },
         trip: { include: { invoice: { select: { invoiceNumber: true } }, customer: { select: { name: true } } } }
       }
     });

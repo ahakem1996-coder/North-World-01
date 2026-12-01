@@ -19,6 +19,11 @@ const TRANSLATIONS = Object.freeze({
   "يجب رفع تذكرة الموعد والفاتورة معاً. تتم قراءة النص محلياً على الخادم ولا تُقبل ملفات PDF المصورة ضوئياً.": "Upload both the appointment ticket and invoice. Text is extracted locally on the server; scanned PDFs are not supported.",
   "تذكرة موعد إعادة الفارغ (PDF)": "Empty Return Appointment Ticket (PDF)",
   "فاتورة إعادة الفارغ (PDF)": "Empty Return Invoice (PDF)",
+  "الشركة الصادر لها موعد إعادة الفارغ": "Company the Empty Return Appointment Was Issued For",
+  "اختر الشركة من معلومات الشركات": "Select a company from Company Information",
+  "اختر شركة مسجلة من معلومات الشركات. إذا لم تظهر، أضفها من شاشة الشركات؛ وتُحدد تلقائياً عند العثور على رحلة مطابقة للحاوية.": "Select a company in Company Information. If it is not listed, add it on the Companies screen; it is selected automatically when a matching trip is found.",
+  "اختر شركة مسجلة من شاشة معلومات الشركات.": "Select a company registered in Company Information.",
+  "الشركة المختارة لا تطابق الشركة المرتبطة بالرحلة.": "The selected company does not match the company linked to this trip.",
   "ملف PDF نصي، حتى 5 MB.": "Text-based PDF, up to 5 MB.",
   "أدخل رقم جوال سعودي صحيحاً بصيغة 9665xxxxxxxx.": "Enter a valid Saudi mobile number in 9665xxxxxxxx format.",
   "استخراج البيانات للمراجعة": "Extract Data for Review",
@@ -1158,7 +1163,7 @@ let invoiceWizardMode = "trips";
 let manualInvoiceItems = [];
 let latestFasahPdfExtraction = null;
 let emptyReturnPdfPreviewIdentity = "";
-let emptyReturnAutoCustomerName = "";
+let emptyReturnAutoCustomerId = "";
 let emptyReturnAutoDriverName = "";
 let toastTimer;
 let currentAccount = null;
@@ -1923,6 +1928,8 @@ const API_ERRORS = {
   invalid_empty_return_invoice_pdf: "تعذر قراءة فاتورة إعادة الفارغ.",
   invalid_empty_return_invoice: "تحقق من بيانات الفاتورة ومجاميعها.",
   empty_return_invoice_exists: "رقم فاتورة إعادة الفارغ مسجل مسبقاً.",
+  empty_return_invoice_customer_not_found: "اختر شركة مسجلة من شاشة معلومات الشركات.",
+  empty_return_invoice_customer_mismatch: "الشركة المختارة لا تطابق الشركة المرتبطة بالرحلة.",
   empty_return_invoice_trip_mismatch: "حاوية الرحلة لا تطابق حاوية الفاتورة، أو أن الرحلة غير متاحة للربط.",
   empty_return_invoice_already_registered: "توجد فاتورة إعادة فارغ مسجلة لهذه الرحلة؛ لن تُضاف الفاتورة اليدوية لتجنب التكرار.",
   invalid_transport_document_pdf: "تعذر قراءة ملف PDF لمستند النقل.",
@@ -2057,6 +2064,7 @@ async function refreshServerState() {
   renderDashboard();
   renderFasahResults($("#fasah-query").value);
   renderFasahAppointments();
+  populateEmptyReturnCustomerOptions();
   renderEmptyReturnInvoices();
   renderFleet();
   renderDrivers();
@@ -2552,6 +2560,20 @@ function normalizedContainerNumber(value) {
   return String(value || "").replace(/\s+/g, "").toLocaleUpperCase("en");
 }
 
+function populateEmptyReturnCustomerOptions(selectedId = "") {
+  const select = $("#empty-return-customer-select");
+  if (!select) return;
+  const previousId = selectedId || select.value;
+  const customers = [...(state.customers || [])]
+    .filter(customer => customer.id && customer.name)
+    .sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  select.innerHTML = `<option value="">${translateText("اختر الشركة من معلومات الشركات")}</option>` +
+    customers.map(customer =>
+      `<option value="${escapeHtml(customer.id)}">${escapeHtml(customer.name)}</option>`
+    ).join("");
+  select.value = customers.some(customer => customer.id === previousId) ? previousId : "";
+}
+
 function emptyReturnInvoiceMismatch(fields) {
   const appointmentReference = String(fields.appointmentReferenceNumber || "").trim().toLocaleUpperCase("en");
   const invoiceReference = String(fields.invoiceAppointmentReference || "").trim().toLocaleUpperCase("en");
@@ -2564,21 +2586,22 @@ function emptyReturnContainersMatch(fields) {
   return Boolean(appointmentContainer && invoiceContainer && appointmentContainer === invoiceContainer);
 }
 
-function emptyReturnMatchingTrips(containerNumber) {
+function emptyReturnMatchingTrips(containerNumber, customerId = "") {
   const normalized = normalizedContainerNumber(containerNumber);
   if (!normalized) return [];
   return state.docs.filter(trip =>
     trip.tripType === "PORT" &&
     trip.billingStatus === "UNBILLED" &&
     !trip.cancelledAt &&
+    (!customerId || trip.customerId === customerId) &&
     normalizedContainerNumber(trip.containerNumber) === normalized
   );
 }
 
-function populateEmptyReturnTripOptions(containerNumber, selectedId = "", containersMatch = true) {
+function populateEmptyReturnTripOptions(containerNumber, selectedId = "", containersMatch = true, customerId = "") {
   const select = $("#empty-return-trip-select");
   if (!select) return;
-  const trips = containersMatch ? emptyReturnMatchingTrips(containerNumber) : [];
+  const trips = containersMatch ? emptyReturnMatchingTrips(containerNumber, customerId) : [];
   select.innerHTML = `<option value="">${translateText("حفظ دون ربط برحلة")}</option>` +
     trips.map(trip => {
       const label = `${trip.customerName || "—"} · ${trip.declarationNumber || trip.documentNumber || trip.tripId}`;
@@ -2603,29 +2626,38 @@ function updateEmptyReturnMismatchNotice() {
       ? `${translateText("بيانات الموعد والفاتورة غير متطابقة")}: ${translateText("مرجع الموعد مختلف في المستندين؛ تحقق منه قبل الحفظ. لا يتم الربط تلقائياً.")}`
       : "";
   $("#empty-return-save-button").disabled = !containersMatch;
-  populateEmptyReturnTripOptions(fields.invoiceContainerNumber, $("#empty-return-trip-select").value, containersMatch);
+  populateEmptyReturnTripOptions(
+    fields.invoiceContainerNumber,
+    $("#empty-return-trip-select").value,
+    containersMatch,
+    fields.customerId
+  );
 }
 
 function updateEmptyReturnCustomerFromContainer(force = false) {
   const form = $("#empty-return-review-form");
-  const customerInput = form.elements.namedItem("customerName");
+  const customerSelect = form.elements.namedItem("customerId");
   const containerNumber = normalizedContainerNumber(form.elements.namedItem("invoiceContainerNumber").value);
   const matchingTrip = state.docs.find(trip =>
     containerNumber && normalizedContainerNumber(trip.containerNumber) === containerNumber && trip.customerName
   );
-  const nextCustomerName = matchingTrip?.customerName || "";
-  if (force || !customerInput.value || customerInput.value === emptyReturnAutoCustomerName) {
-    customerInput.value = nextCustomerName;
+  const nextCustomerId = matchingTrip?.customerId ||
+    state.customers.find(customer => customer.name === matchingTrip?.customerName)?.id || "";
+  if (force || !customerSelect.value || customerSelect.value === emptyReturnAutoCustomerId) {
+    customerSelect.value = nextCustomerId;
   }
-  emptyReturnAutoCustomerName = nextCustomerName;
+  emptyReturnAutoCustomerId = nextCustomerId;
 }
 
 function updateEmptyReturnCustomerFromTrip() {
   const tripId = $("#empty-return-trip-select").value;
   const trip = state.docs.find(item => item.tripId === tripId);
-  if (trip?.customerName) {
-    $("#empty-return-review-form").elements.namedItem("customerName").value = trip.customerName;
-    emptyReturnAutoCustomerName = trip.customerName;
+  const customerId = trip?.customerId ||
+    state.customers.find(customer => customer.name === trip?.customerName)?.id || "";
+  if (customerId) {
+    $("#empty-return-review-form").elements.namedItem("customerId").value = customerId;
+    emptyReturnAutoCustomerId = customerId;
+    updateEmptyReturnMismatchNotice();
   } else {
     updateEmptyReturnCustomerFromContainer(true);
   }
@@ -2656,7 +2688,7 @@ function renderEmptyReturnInvoices() {
   $("#empty-return-count").textContent = invoices.length;
   tbody.innerHTML = invoices.length ? invoices.map(invoice => {
     const linkedTrip = state.docs.find(trip => trip.tripId === invoice.tripId);
-    const matchingTrips = emptyReturnMatchingTrips(invoice.invoiceContainerNumber);
+    const matchingTrips = emptyReturnMatchingTrips(invoice.invoiceContainerNumber, invoice.customerId);
     const isBilled = Boolean(invoice.tripInvoiceNumber);
     const tripLabel = isBilled
       ? `${translateText("مفوترة")}: ${escapeHtml(invoice.tripInvoiceNumber)}`
@@ -2711,6 +2743,7 @@ async function handleEmptyReturnPdfPreview(event) {
       }
     });
     const form = $("#empty-return-review-form");
+    populateEmptyReturnCustomerOptions();
     for (const [name, value] of Object.entries(result.fields)) {
       const input = form.elements.namedItem(name);
       if (input) input.value = value || "";
@@ -2775,7 +2808,7 @@ async function handleEmptyReturnSave(event) {
     form.reset();
     form.classList.add("hidden");
     emptyReturnPdfPreviewIdentity = "";
-    emptyReturnAutoCustomerName = "";
+    emptyReturnAutoCustomerId = "";
     emptyReturnAutoDriverName = "";
     $("#empty-return-pdf-message").textContent = mismatch
       ? translateText("تم حفظ الفاتورة دون ربط رحلة لأن مرجع الموعد مختلف في المستندين.")
@@ -6139,13 +6172,16 @@ function init() {
     $("#empty-return-mismatch").classList.add("hidden");
     $("#empty-return-pdf-message").classList.add("hidden");
     emptyReturnPdfPreviewIdentity = "";
-    emptyReturnAutoCustomerName = "";
+    emptyReturnAutoCustomerId = "";
     emptyReturnAutoDriverName = "";
   });
   $("#empty-return-review-form").addEventListener("input", updateEmptyReturnMismatchNotice);
   $("#empty-return-review-form").addEventListener("change", event => {
     updateEmptyReturnMismatchNotice();
-    if (event.target.name === "invoiceContainerNumber") updateEmptyReturnCustomerFromContainer();
+    if (event.target.name === "invoiceContainerNumber") {
+      updateEmptyReturnCustomerFromContainer();
+      updateEmptyReturnMismatchNotice();
+    }
     if (event.target.name === "appointmentDriverMobileNumber") updateEmptyReturnDriverFromPhone();
     if (event.target.id === "empty-return-trip-select") updateEmptyReturnCustomerFromTrip();
   });

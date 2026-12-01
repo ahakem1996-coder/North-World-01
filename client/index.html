@@ -260,7 +260,7 @@
               <label class="field">لوحة المركبة<input name="appointmentVehiclePlateNumber" maxlength="64"></label>
               <label class="field">السائق<input name="appointmentDriverName" maxlength="160"></label>
               <label class="field">جوال السائق<input name="appointmentDriverMobileNumber" maxlength="32" inputmode="tel" placeholder="9665xxxxxxxx"></label>
-              <label class="field full-field">اسم العميل<input name="customerName" required maxlength="160" placeholder="يُملأ تلقائياً من رحلة مسجلة على الحاوية ويمكن تعديله" list="customer-list"></label>
+              <label class="field full-field">الشركة الصادر لها موعد إعادة الفارغ<select id="empty-return-customer-select" name="customerId" required><option value="">اختر الشركة من معلومات الشركات</option></select><small class="file-hint">اختر شركة مسجلة من معلومات الشركات. إذا لم تظهر، أضفها من شاشة الشركات؛ وتُحدد تلقائياً عند العثور على رحلة مطابقة للحاوية.</small></label>
               <div class="form-section-title full-field section-spaced"><div><h3>بيانات الفاتورة</h3></div></div>
               <label class="field">رقم الفاتورة<input name="invoiceNumber" required maxlength="80"></label>
               <label class="field">الرقم الداخلي<input name="internalInvoiceNumber" maxlength="80"></label>
