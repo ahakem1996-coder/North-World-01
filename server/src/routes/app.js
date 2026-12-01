@@ -522,7 +522,7 @@ async function getAppState(req) {
       orderBy: { name: "asc" }
     }),
     prisma.customsClearance.findMany({
-      where: isDriver ? { trip: { driverId } } : {},
+      where: isDriver ? { trip: { driverId, driverRequestSent: true } } : {},
       include: { container: true, port: true, attachments: { select: attachmentMetadataSelect } },
       orderBy: { createdAt: "desc" }
     }),
@@ -1595,6 +1595,7 @@ router.post("/trips", requireAdmin, async (req, res) => {
     destination: z.string().trim().min(1).max(240),
     returnDueAt: z.string().date().optional().or(z.literal("")),
     clientRate: z.string().trim().regex(/^\d{1,10}(?:\.\d{1,2})?$/).optional().or(z.literal("")),
+    sendToDriver: z.boolean().optional(),
     ...manualDocumentReferenceFields
   }).refine(hasCompleteManualDocumentReference, {
     path: ["manualDocumentDate"],
@@ -1642,6 +1643,7 @@ router.post("/trips", requireAdmin, async (req, res) => {
         truckPlateNumber: truck.plateNumber,
         truckSerialNumber: truck.serialNumber,
         truckModel: truck.model,
+        driverRequestSent: parsed.data.sendToDriver ?? true,
         driverId: driver.id,
         customerId: customer.id,
         portId: clearance.portId,
@@ -2575,19 +2577,19 @@ router.get("/attachments/:id", async (req, res) => {
   const attachment = await prisma.operationAttachment.findUnique({
     where: { id: req.params.id },
     include: {
-      clearance: { select: { trip: { select: { driverId: true } } } },
-      transportDocument: { select: { trip: { select: { driverId: true } } } },
-      tripExpense: { select: { trip: { select: { driverId: true } } } },
+      clearance: { select: { trip: { select: { driverId: true, driverRequestSent: true } } } },
+      transportDocument: { select: { trip: { select: { driverId: true, driverRequestSent: true } } } },
+      tripExpense: { select: { trip: { select: { driverId: true, driverRequestSent: true } } } },
       fasahAppointment: { select: { id: true } }
     }
   });
   if (!attachment) return res.status(404).json({ error: "record_not_found" });
 
   const allowedDriverIds = [
-    attachment.clearance?.trip?.driverId,
-    attachment.transportDocument?.trip?.driverId,
-    attachment.tripExpense?.trip?.driverId
-  ];
+    attachment.clearance?.trip,
+    attachment.transportDocument?.trip,
+    attachment.tripExpense?.trip
+  ].filter(trip => trip?.driverRequestSent).map(trip => trip.driverId);
   if (req.user.role !== "ADMIN" && !allowedDriverIds.includes(req.user.driverId)) {
     return res.status(403).json({ error: "attachment_access_denied" });
   }

@@ -520,6 +520,14 @@ const TRANSLATIONS = Object.freeze({
   "تسجيل وثيقة ورحلة": "Record Document and Trip",
   "سجّل الرحلة ورقم وثيقة النقل الصادر خارجياً إن توفر.": "Record the trip and an externally issued transport document number if available.",
   "اختر بياناً مفسوحاً مدخلاً يدوياً": "Select a manually entered cleared declaration",
+  "اختر بياناً مفسوحاً غير مرتبط برحلة": "Select a cleared declaration without a trip",
+  "لا توجد بيانات فسح مفسوحة متاحة": "No unused cleared declarations available",
+  "حفظ وإرسال إلى السائق": "Save and Send to Driver",
+  "حفظ الرحلة فقط دون إرسال الطلب للسائق": "Save the Trip Without Sending the Request to the Driver",
+  "تم حفظ الرحلة وإرسال الطلب للسائق.": "The trip was saved and the request was sent to the driver.",
+  "تم حفظ الرحلة فقط دون إرسال الطلب للسائق.": "The trip was saved without sending the request to the driver.",
+  "تم حفظ الرحلة وإرسال الطلب للسائق؛ مرجع الوثيقة مدخل يدوياً ولم يصدره النظام.": "The trip was saved and the request sent to the driver; the document reference was entered manually and was not issued by this system.",
+  "تم حفظ الرحلة فقط دون إرسال الطلب للسائق؛ مرجع الوثيقة مدخل يدوياً ولم يصدره النظام.": "The trip was saved without sending the request to the driver; the document reference was entered manually and was not issued by this system.",
   "مرجع وثيقة النقل": "Transport Document Reference",
   "اختياري — يُستخرج الرقم والتاريخ تلقائياً من PDF المرفق ويمكن تعديله": "Optional — the number and date are extracted automatically from the attached PDF and can be edited",
   "رقم وثيقة النقل": "Transport Document Number",
@@ -2178,6 +2186,9 @@ function documentStatus(doc) {
     if (doc.acceptedAt) return { text: translateText("قيد التنفيذ"), className: "status-on-trip" };
     return { text: translateText("مرسل للسائق"), className: "status-pending" };
   }
+  if (doc.requestStatus === "DRAFT") {
+    return { text: translateText("محفوظة دون إرسال"), className: "status-pending" };
+  }
   if (doc.status === "DRAFT") return { text: translateText("مسودة داخلية — غير صادرة"), className: "status-pending" };
   if (doc.status === "FAILED") return { text: translateText("تعذر الإصدار الرسمي"), className: "status-maintenance" };
   if (doc.status === "CANCELLED") return { text: translateText("ملغاة"), className: "status-neutral" };
@@ -2876,11 +2887,16 @@ function populateIssueOptions(selectedId = "") {
   const truckSelect = $("#issue-truck");
   const driverSelect = $("#issue-driver");
   const existingClearance = selectedId || clearanceSelect.value;
-  clearanceSelect.innerHTML = `<option value="">اختر بياناً مفسوحاً</option>` + state.clearances.map(item => {
-    const issued = state.docs.some(doc => doc.clearanceId === item.id);
-    return `<option value="${escapeHtml(item.id)}" ${item.status !== "CLEARED" || issued ? "disabled" : ""}>${escapeHtml(item.declarationNumber)} — ${escapeHtml(item.containerNumber)} (${CLEARANCE_LABELS[item.status]?.text || "قيد الإجراء"})${issued ? " · مرتبط برحلة" : ""}</option>`;
-  }).join("");
-  if (existingClearance && clearanceById(existingClearance)) clearanceSelect.value = existingClearance;
+  const availableClearances = state.clearances.filter(item =>
+    item.status === "CLEARED" && !state.docs.some(doc => doc.clearanceId === item.id)
+  );
+  const placeholder = availableClearances.length
+    ? "اختر بياناً مفسوحاً غير مرتبط برحلة"
+    : "لا توجد بيانات فسح مفسوحة متاحة";
+  clearanceSelect.innerHTML = `<option value="">${translateText(placeholder)}</option>` + availableClearances.map(item =>
+    `<option value="${escapeHtml(item.id)}">${escapeHtml(item.declarationNumber)} — ${escapeHtml(item.containerNumber)} (${translateText(CLEARANCE_LABELS[item.status]?.text || "قيد الإجراء")})</option>`
+  ).join("");
+  if (availableClearances.some(item => item.id === existingClearance)) clearanceSelect.value = existingClearance;
   const currentTruck = truckSelect.value;
   const currentDriver = driverSelect.value;
   const availableTrucks = state.trucks.filter(item => !item.deletedAt && item.status === "AVAILABLE");
@@ -3957,6 +3973,7 @@ async function extractTransportDocumentReference(input) {
 
 async function issueDocument(event) {
   event.preventDefault();
+  const sendToDriver = event.submitter?.value !== "false";
   if (transportReferenceExtractionInFlight) {
     return showToast("انتظر انتهاء قراءة PDF قبل حفظ الرحلة.", true);
   }
@@ -3989,6 +4006,7 @@ async function issueDocument(event) {
         clientRate: $("#issue-client-rate")?.value.trim() || "",
         manualDocumentNumber,
         manualDocumentDate,
+        sendToDriver,
         attachments
       }
     });
@@ -3996,8 +4014,12 @@ async function issueDocument(event) {
     $("#selected-clearance").classList.add("hidden");
     await refreshServerState();
     showToast(manualDocumentNumber
-      ? "تم حفظ الرحلة ومرجع وثيقة النقل؛ لم يصدر النظام الوثيقة."
-      : "تم إنشاء طلب الرحلة بدون رقم وثيقة.");
+      ? sendToDriver
+        ? "تم حفظ الرحلة وإرسال الطلب للسائق؛ مرجع الوثيقة مدخل يدوياً ولم يصدره النظام."
+        : "تم حفظ الرحلة فقط دون إرسال الطلب للسائق؛ مرجع الوثيقة مدخل يدوياً ولم يصدره النظام."
+      : sendToDriver
+        ? "تم حفظ الرحلة وإرسال الطلب للسائق."
+        : "تم حفظ الرحلة فقط دون إرسال الطلب للسائق.");
     switchView("dashboard");
   } catch (error) {
     showToast(error.message, true);

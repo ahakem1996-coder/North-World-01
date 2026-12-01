@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#10263f">
   <title>عَالَمُ الشَّمَالِ | إدارة النقل والحاويات</title>
   <link rel="icon" type="image/png" href="assets/north-world-logo.png">
-  <link rel="stylesheet" href="styles.css?v=20261201-4">
-  <script defer src="app.js?v=20261201-4"></script>
+  <link rel="stylesheet" href="styles.css?v=20261201-5">
+  <script defer src="app.js?v=20261201-5"></script>
 </head>
 <body>
   <section id="auth-screen" class="auth-screen">
@@ -242,7 +242,7 @@
             <form id="issue-form" class="panel issue-form">
               <div class="form-section-title"><span class="step-number">١</span><div><h2>بيانات الفسح والحاوية</h2><p>اختر بياناً مفسوحاً مدخلاً يدوياً</p></div></div>
               <div class="form-grid">
-                <label class="field full-field">البيان الجمركي<select id="issue-clearance" required><option value="">اختر بياناً مفسوحاً</option></select></label>
+                <label class="field full-field">البيان الجمركي<select id="issue-clearance" required><option value="">اختر بياناً مفسوحاً غير مرتبط برحلة</option></select></label>
                 <div class="selected-clearance hidden" id="selected-clearance"></div>
               </div>
               <div class="form-section-title section-spaced"><span class="step-number">٢</span><div><h2>تفاصيل الرحلة</h2><p>بيانات السائق والعميل والتسليم</p></div></div>
@@ -261,7 +261,7 @@
                 <label class="field">تاريخ الوثيقة<input id="issue-manual-document-date" type="date"></label>
                 <label class="field full-field">مستندات وثيقة النقل (PDF أو JPG أو PNG)<input id="transport-attachments" name="attachments" class="file-input" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" multiple><small class="file-hint">حتى 4 ملفات، بإجمالي 8 MB (الملف الواحد حتى 5 MB).</small><small id="transport-document-extraction-status" class="file-hint hidden" role="status"></small></label>
               </div>
-              <div class="form-actions"><span class="form-note">المرجع المستخرج أو المدخل يُحفظ ولا يعني أن النظام أصدر الوثيقة أو تحقق منها.</span><button class="button button-primary" type="submit"><span>＋</span> حفظ الرحلة</button></div>
+              <div class="form-actions"><span class="form-note">المرجع المستخرج أو المدخل يُحفظ ولا يعني أن النظام أصدر الوثيقة أو تحقق منها.</span><button id="issue-submit-button" class="button button-primary" type="submit" name="sendToDriver" value="true">حفظ وإرسال إلى السائق</button><button id="issue-save-only-button" class="button button-light" type="submit" name="sendToDriver" value="false">حفظ فقط</button></div>
             </form>
             <aside class="panel issue-aside"><div class="aside-icon">▤</div><h3>قبل حفظ الرحلة</h3><ul><li>تأكد من أن حالة الفسح المدخلة «مفسوح».</li><li>اختر شاحنة متاحة وسائقاً نشطاً.</li><li>أدخل بيانات العميل ووجهة التسليم بدقة.</li></ul><div class="aside-warning"><strong>تنويه</strong><p>إدخال رقم الوثيقة يدوي ولا يثبت صحته؛ لا يتم حالياً إصدار أو تنزيل PDF حكومي من النظام.</p></div></aside>
           </div>
