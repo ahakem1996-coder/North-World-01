@@ -730,6 +730,105 @@ html[dir="ltr"] .invoice-summary-card {
   align-items: center;
 }
 
+.new-transport-dialog {
+  width: min(100% - 2rem, 560px);
+  max-width: 560px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  color: #1e293b;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.18), 0 10px 10px -5px rgba(0, 0, 0, 0.08);
+}
+
+.new-transport-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
+}
+
+.new-transport-dialog-content {
+  overflow: hidden;
+}
+
+.new-transport-dialog-body {
+  padding: 1.25rem 1.5rem 1.5rem;
+}
+
+.new-transport-dialog-body > p {
+  margin: 0 0 1rem;
+  color: #64748b;
+}
+
+.new-transport-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.new-transport-option {
+  display: flex;
+  min-height: 170px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 1rem;
+  border: 1px solid #dbe3ec;
+  border-radius: 12px;
+  background: #fff;
+  color: #1e293b;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.new-transport-option:hover,
+.new-transport-option:focus-visible {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  outline: none;
+  transform: translateY(-2px);
+}
+
+.new-transport-option-icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 1.25rem;
+}
+
+.new-transport-option-icon.outside-port {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.new-transport-option strong {
+  font-size: 1rem;
+}
+
+.new-transport-option small {
+  color: #64748b;
+  line-height: 1.6;
+}
+
+.new-transport-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+@media (max-width: 520px) {
+  .new-transport-options {
+    grid-template-columns: 1fr;
+  }
+
+  .new-transport-option {
+    min-height: auto;
+  }
+}
+
 /* Printable Official Invoice */
 .printable-invoice {
   padding: 2.5rem;

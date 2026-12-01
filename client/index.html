@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#10263f">
   <title>عَالَمُ الشَّمَالِ | إدارة النقل والحاويات</title>
   <link rel="icon" type="image/png" href="assets/north-world-logo.png">
-  <link rel="stylesheet" href="styles.css?v=20261201-2">
-  <script defer src="app.js?v=20261201-2"></script>
+  <link rel="stylesheet" href="styles.css?v=20261201-3">
+  <script defer src="app.js?v=20261201-3"></script>
 </head>
 <body>
   <section id="auth-screen" class="auth-screen">
@@ -59,7 +59,7 @@
           <div class="nav-group-items">
             <button class="nav-link" data-view="fasah"><span class="nav-icon">⌕</span>استعلام الفسح</button>
             <button class="nav-link" data-view="issue"><span class="nav-icon">▤</span>إصدار وثيقة نقل</button>
-            <button class="nav-link" data-view="domestic"><span class="nav-icon">⇄</span>النقل الداخلي</button>
+            <button class="nav-link" data-view="domestic"><span class="nav-icon">⇄</span>النقل خارج الميناء</button>
             <button class="nav-link" data-view="tracking"><span class="nav-icon">⌖</span>تتبع الرحلات</button>
           </div>
         </div>
@@ -123,7 +123,7 @@
         <section class="view active" id="view-dashboard">
           <div class="page-heading">
             <div><span class="eyebrow">نظرة عامة</span><h1>أهلاً بك، مدير النظام <span class="wave">✦</span></h1><p>إليك ملخص حركة الأسطول والعمليات لهذا اليوم.</p></div>
-            <button class="button button-primary" data-go="fasah"><span>＋</span> عملية نقل جديدة</button>
+            <button class="button button-primary" data-go="new-transport"><span>＋</span> عملية نقل جديدة</button>
           </div>
           <div class="stats-grid">
             <article class="stat-card"><div class="stat-top"><span class="stat-icon blue">▰</span><span class="stat-caption">إجمالي الأسطول النشط</span></div><div class="stat-value" id="stat-trucks">0</div><div class="stat-foot"><span class="positive">● نشط</span><span>شاحنة مسجلة</span></div></article>
@@ -270,16 +270,16 @@
         <section class="view" id="view-domestic">
           <div class="page-heading">
             <div>
-              <span class="eyebrow">إدارة العمليات الداخلية</span>
-              <h1>النقل الداخلي</h1>
-              <p>تسجيل وإدارة عمليات النقل الداخلي بين المدن والمستودعات وإرسال الطلبات للسائقين مباشرة للمتابعة والفوترة.</p>
+              <span class="eyebrow">إدارة النقل خارج الميناء</span>
+              <h1>النقل خارج الميناء</h1>
+              <p>تسجيل وإدارة عمليات النقل خارج الميناء بين المدن والمستودعات وإرسال الطلبات للسائقين مباشرة للمتابعة والفوترة.</p>
             </div>
-            <button id="toggle-domestic-form" class="button button-primary" type="button">＋ رحلة نقل داخلي جديدة</button>
+            <button id="toggle-domestic-form" class="button button-primary" type="button">＋ رحلة نقل خارج الميناء جديدة</button>
           </div>
 
           <div id="domestic-form-wrap" class="panel inline-form-wrap hidden">
             <form id="domestic-trip-form" class="inline-form">
-              <div class="form-section-title full-field"><div><h3 id="domestic-form-title">بيانات الرحلة والنقل الداخلي</h3><p>أدخل بيانات العميل والمسار وتعيين السائق ليتم إرسال الطلب إليه فوراً</p></div></div>
+              <div class="form-section-title full-field"><div><h3 id="domestic-form-title">بيانات الرحلة خارج الميناء</h3><p>أدخل بيانات العميل والمسار وتعيين السائق ليتم إرسال الطلب إليه فوراً</p></div></div>
               <label class="field">الشركة / العميل<input id="domestic-customer" name="customerName" required placeholder="اسم الشركة" list="customer-list"></label>
               <label class="field">موقع التحميل (من)<input id="domestic-origin" name="origin" required placeholder="مثال: مستودع الرياض، المصنع، المدينة..."></label>
               <label class="field">وجهة التسليم (إلى)<input id="domestic-destination" name="destination" required placeholder="مثال: الخرج، الدمام، مستودع العميل..."></label>
@@ -296,7 +296,7 @@
           <section class="panel">
             <div class="panel-heading">
               <div>
-                <h2>سجل عمليات النقل الداخلي</h2>
+                <h2>سجل عمليات النقل خارج الميناء</h2>
                 <p><span id="domestic-count">0</span> رحلة مسجلة</p>
               </div>
               <label class="compact-search">
@@ -322,8 +322,8 @@
             </div>
             <div id="domestic-empty" class="empty-state hidden">
               <span>⇄</span>
-              <strong>لا توجد رحلات نقل داخلي مسجلة</strong>
-              <p>يمكنك تسجيل أول رحلة نقل داخلي الآن وإرسالها للسائق.</p>
+              <strong>لا توجد رحلات نقل خارج الميناء مسجلة</strong>
+              <p>يمكنك تسجيل أول رحلة نقل خارج الميناء الآن وإرسالها للسائق.</p>
             </div>
           </section>
         </section>
@@ -814,6 +814,33 @@
     </main>
   </div>
   <datalist id="customer-list"></datalist>
+
+  <dialog id="new-transport-dialog" class="new-transport-dialog" aria-labelledby="new-transport-dialog-title" aria-describedby="new-transport-dialog-description">
+    <div class="new-transport-dialog-content">
+      <div class="modal-header">
+        <h2 id="new-transport-dialog-title">اختر نوع عملية النقل</h2>
+        <button id="close-new-transport-dialog" class="button button-light" type="button">✕ إغلاق</button>
+      </div>
+      <div class="new-transport-dialog-body">
+        <p id="new-transport-dialog-description">حدد طريقة النقل التي تريد تسجيلها.</p>
+        <div class="new-transport-options">
+          <button id="new-port-transport" class="new-transport-option" type="button" data-new-transport-type="port">
+            <span class="new-transport-option-icon port">⚓</span>
+            <strong>نقل من الميناء</strong>
+            <small>استعلام عن الفسح ثم إصدار وثيقة النقل كما هو معمول به حالياً.</small>
+          </button>
+          <button id="new-outside-port-transport" class="new-transport-option" type="button" data-new-transport-type="outside-port">
+            <span class="new-transport-option-icon outside-port">⇄</span>
+            <strong>نقل خارج الميناء</strong>
+            <small>تسجيل مسار الرحلة وتعيين السائق والشاحنة.</small>
+          </button>
+        </div>
+        <div class="new-transport-dialog-actions">
+          <button id="cancel-new-transport-dialog" class="button button-light" type="button">إلغاء</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <div id="invoice-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="printable-invoice-title">
     <div class="modal-backdrop" id="invoice-modal-backdrop"></div>

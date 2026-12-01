@@ -15,8 +15,15 @@ const TRANSLATIONS = Object.freeze({
   "استعلام عن فسح": "Look Up Clearance",
   "إصدار وثيقة نقل": "Issue Transport Document",
   "إصدار وثيقة": "Issue Document",
-  "النقل الداخلي": "Domestic Transport",
-  "إدارة العمليات الداخلية": "Domestic Operations Management",
+  "النقل خارج الميناء": "Outside-Port Transport",
+  "إدارة النقل خارج الميناء": "Outside-Port Transport Management",
+  "اختر نوع عملية النقل": "Choose Transport Type",
+  "حدد طريقة النقل التي تريد تسجيلها.": "Select the transport flow you want to start.",
+  "نقل من الميناء": "Port Transport",
+  "استعلام عن الفسح ثم إصدار وثيقة النقل كما هو معمول به حالياً.": "Look up the clearance and issue the transport document as before.",
+  "نقل خارج الميناء": "Outside-Port Transport",
+  "تسجيل مسار الرحلة وتعيين السائق والشاحنة.": "Record the trip route and assign a driver and truck.",
+  "إغلاق": "Close",
   "أسعار الشركات": "Company Rates",
   "أسعار وتعريفة الشركات": "Company Tariff Rates",
   "الفواتير والحسابات": "Invoices & Accounts",
@@ -82,17 +89,18 @@ const TRANSLATIONS = Object.freeze({
   "عدد الرحلات / العمليات": "Trips / Operations",
   "تم إصدار الفاتورة اليدوية بنجاح.": "Manual invoice issued successfully.",
   "لا توجد شركات مسجلة": "No companies are registered",
-  "رحلة نقل داخلي جديدة": "New Domestic Trip",
-  "بيانات الرحلة والنقل الداخلي": "Domestic Trip Details",
+  "رحلة نقل خارج الميناء جديدة": "New Outside-Port Trip",
+  "بيانات الرحلة خارج الميناء": "Outside-Port Trip Details",
   "حفظ وإرسال الطلب للسائق": "Save and Send Request to Driver",
-  "تعديل رحلة النقل الداخلي": "Edit Domestic Trip",
+  "تعديل رحلة النقل خارج الميناء": "Edit Outside-Port Trip",
   "حفظ تعديلات الرحلة": "Save Trip Changes",
   "لا يمكن تعديل أو حذف رحلة بدأت أو أُضيفت لفاتورة أو لها مصروفات.": "Trips that have started, been invoiced, or have expenses cannot be edited or deleted.",
-  "هل تريد حذف رحلة النقل الداخلي للشركة ": "Delete the domestic trip for ",
+  "هل تريد حذف رحلة النقل خارج الميناء للشركة ": "Delete the outside-port trip for ",
   "؟ سيُعاد تعيين الشاحنة كمتاحة.": "? The truck will be released.",
-  "تم تعديل بيانات رحلة النقل الداخلي.": "Domestic trip updated.",
-  "تم حذف رحلة النقل الداخلي وإتاحة الشاحنة.": "Domestic trip deleted and the truck released.",
-  "سجل عمليات النقل الداخلي": "Domestic Operations Log",
+  "تم تعديل بيانات رحلة النقل خارج الميناء.": "Outside-port trip updated.",
+  "تم حذف رحلة النقل خارج الميناء وإتاحة الشاحنة.": "Outside-port trip deleted and the truck released.",
+  "تم تسجيل رحلة النقل خارج الميناء وإرسال الطلب للسائق بنجاح!": "Outside-port trip recorded and sent to the driver.",
+  "سجل عمليات النقل خارج الميناء": "Outside-Port Operations Log",
   "جدول تعريفة الأسعار المسجلة": "Tariff Rates Table",
   "سجل الفواتير الصادرة": "Issued Invoices Log",
   "الأسطول والسائقون": "Fleet & Drivers",
@@ -1808,7 +1816,7 @@ const API_ERRORS = {
   record_already_exists: "توجد بيانات مسجلة بهذه القيمة مسبقاً.",
   record_not_found: "السجل المطلوب غير موجود.",
   invalid_trip_expense: "تحقق من مبلغ ونوع المصروف والرحلة.",
-  invalid_domestic_trip_input: "تحقق من بيانات رحلة النقل الداخلي.",
+  invalid_domestic_trip_input: "تحقق من بيانات رحلة النقل خارج الميناء.",
   invalid_manual_invoice_input: "تحقق من بيانات الفاتورة اليدوية.",
   invoice_amount_too_large: "إجمالي الفاتورة يتجاوز الحد المسموح به.",
   supplier_company_details_missing: "أكمل اسم الشركة والرقم الضريبي في معلومات الشركات لإنشاء رمز الفاتورة.",
@@ -2190,7 +2198,7 @@ function switchView(name) {
     dashboard: "لوحة التحكم",
     fasah: "استعلام الفسح",
     issue: "إصدار وثيقة نقل",
-    domestic: "النقل الداخلي",
+    domestic: "النقل خارج الميناء",
     tariffs: "أسعار وتعريفة الشركات",
     invoices: "الفواتير وحسابات الشركات",
     fleet: "الأسطول والسائقون",
@@ -2219,6 +2227,22 @@ function switchView(name) {
   if (name === "reports") renderReports();
   if (name === "analytics") renderAnalytics();
   if (name === "accounts") renderAccounts();
+}
+
+let newTransportDialogReturnFocus = null;
+
+function openNewTransportDialog(trigger) {
+  const dialog = $("#new-transport-dialog");
+  if (dialog.open) return;
+  newTransportDialogReturnFocus = trigger;
+  dialog.showModal();
+  $("#new-port-transport").focus();
+}
+
+function closeNewTransportDialog() {
+  const dialog = $("#new-transport-dialog");
+  if (!dialog.open) return;
+  dialog.close();
 }
 
 function renderDashboard() {
@@ -4705,7 +4729,7 @@ function beginDomesticTripEdit(id) {
 
   editingDomesticTripId = trip.tripId;
   $("#domestic-form-wrap").classList.remove("hidden");
-  $("#domestic-form-title").textContent = translateText("تعديل رحلة النقل الداخلي");
+  $("#domestic-form-title").textContent = translateText("تعديل رحلة النقل خارج الميناء");
   $("#domestic-submit-button").textContent = translateText("حفظ تعديلات الرحلة");
   $("#domestic-customer").value = trip.customerName || "";
   $("#domestic-origin").value = trip.origin || "";
@@ -4721,7 +4745,7 @@ function cancelDomesticTripEdit() {
   editingDomesticTripId = null;
   $("#domestic-trip-form").reset();
   $("#domestic-form-wrap").classList.add("hidden");
-  $("#domestic-form-title").textContent = translateText("بيانات الرحلة والنقل الداخلي");
+  $("#domestic-form-title").textContent = translateText("بيانات الرحلة خارج الميناء");
   $("#domestic-submit-button").textContent = translateText("حفظ وإرسال الطلب للسائق");
   populateDomesticOptions();
 }
@@ -4732,7 +4756,7 @@ async function deleteDomesticTrip(id) {
     return showToast("لا يمكن تعديل أو حذف رحلة بدأت أو أُضيفت لفاتورة أو لها مصروفات.", true);
   }
   if (!window.confirm(
-    `${translateText("هل تريد حذف رحلة النقل الداخلي للشركة ")}${trip.customerName}${translateText("؟ سيُعاد تعيين الشاحنة كمتاحة.")}`
+    `${translateText("هل تريد حذف رحلة النقل خارج الميناء للشركة ")}${trip.customerName}${translateText("؟ سيُعاد تعيين الشاحنة كمتاحة.")}`
   )) return;
 
   try {
@@ -4740,7 +4764,7 @@ async function deleteDomesticTrip(id) {
     if (editingDomesticTripId === id) cancelDomesticTripEdit();
     await refreshServerState();
     renderDomesticTrips($("#domestic-filter").value);
-    showToast("تم حذف رحلة النقل الداخلي وإتاحة الشاحنة.");
+    showToast("تم حذف رحلة النقل خارج الميناء وإتاحة الشاحنة.");
   } catch (error) {
     showToast(error.message, true);
   }
@@ -4787,8 +4811,8 @@ async function handleDomesticTripSubmit(event) {
     await refreshServerState();
     renderDomesticTrips($("#domestic-filter").value);
     showToast(isEditing
-      ? "تم تعديل بيانات رحلة النقل الداخلي."
-      : "تم تسجيل رحلة النقل الداخلي وإرسال الطلب للسائق بنجاح!");
+      ? "تم تعديل بيانات رحلة النقل خارج الميناء."
+      : "تم تسجيل رحلة النقل خارج الميناء وإرسال الطلب للسائق بنجاح!");
     switchView("domestic");
   } catch (error) {
     showToast(error.message, true);
@@ -5545,7 +5569,19 @@ function init() {
     const nav = event.target.closest("[data-view]");
     if (nav) return switchView(nav.dataset.view);
     const go = event.target.closest("[data-go]");
-    if (go) return switchView(go.dataset.go);
+    if (go) {
+      if (go.dataset.go === "new-transport") return openNewTransportDialog(go);
+      return switchView(go.dataset.go);
+    }
+    if (event.target.closest("#close-new-transport-dialog, #cancel-new-transport-dialog")) {
+      return closeNewTransportDialog();
+    }
+    const newTransportType = event.target.closest("[data-new-transport-type]");
+    if (newTransportType) {
+      newTransportDialogReturnFocus = null;
+      closeNewTransportDialog();
+      return switchView(newTransportType.dataset.newTransportType === "port" ? "fasah" : "domestic");
+    }
     const importTemplate = event.target.closest("[data-import-template]");
     if (importTemplate) return downloadImportTemplate(importTemplate.dataset.importTemplate);
     const action = event.target.closest("[data-action]");
@@ -5599,6 +5635,13 @@ function init() {
     if (action.dataset.action === "print-invoice") openPrintableInvoice(action.dataset.id);
     if (action.dataset.action === "invoice-paid") updateInvoiceStatus(action.dataset.id, "PAID");
     if (action.dataset.action === "invoice-cancel") updateInvoiceStatus(action.dataset.id, "CANCELLED");
+  });
+  $("#new-transport-dialog").addEventListener("close", () => {
+    if (newTransportDialogReturnFocus?.isConnected) newTransportDialogReturnFocus.focus();
+    newTransportDialogReturnFocus = null;
+  });
+  $("#new-transport-dialog").addEventListener("click", event => {
+    if (event.target === event.currentTarget) closeNewTransportDialog();
   });
   $("#fasah-search-form").addEventListener("submit", event => {
     event.preventDefault();
