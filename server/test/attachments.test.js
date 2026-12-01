@@ -20,8 +20,16 @@ test("manual attachments accept supported files and expose metadata without cont
     id: "attachment-1",
     name: ".._clearance.pdf",
     contentType: "application/pdf",
-    size: 9
+    size: 9,
+    category: "DOCUMENT"
   });
+  assert.equal(attachmentMetadata({
+    id: "invoice-attachment",
+    originalName: "clearance-invoice.pdf",
+    contentType: "application/pdf",
+    size: 9,
+    category: "CLEARANCE_INVOICE"
+  }).category, "CLEARANCE_INVOICE");
 });
 
 test("manual attachments reject mismatched signatures and excessive file counts", () => {
