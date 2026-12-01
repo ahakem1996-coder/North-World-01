@@ -3344,6 +3344,97 @@ router.get("/reports.xlsx", requireAdmin, async (req, res) => {
       returnCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF1C7" } };
     }
   }
+
+  const emptyReturnInvoices = await prisma.emptyReturnInvoice.findMany({
+    include: {
+      customer: { select: { name: true } },
+      trip: {
+        select: {
+          emptyReturnedAt: true,
+          freeTimeEndsAt: true,
+          emptyReturnDueAt: true,
+          customsClearance: { select: { declarationNumber: true } },
+          transportDocument: { select: { documentNumber: true } },
+          invoice: { select: { invoiceNumber: true } }
+        }
+      }
+    },
+    orderBy: { appointmentDate: "desc" }
+  });
+  const filteredEmptyReturnInvoices = emptyReturnInvoices.filter(invoice => {
+    const appointmentDate = (invoice.appointmentDate || invoice.createdAt).toISOString().slice(0, 10);
+    if ((filters.from && appointmentDate < filters.from) || (filters.to && appointmentDate > filters.to)) return false;
+    const customerName = invoice.customer?.name || invoice.customerName || "";
+    if (filters.customer && !customerName.toLowerCase().includes(filters.customer.toLowerCase())) return false;
+    if (filters.port && !String(invoice.appointmentPortName || "")
+      .toLowerCase().includes(filters.port.toLowerCase())) return false;
+    if (!filters.returnStatus) return true;
+    const trip = invoice.trip;
+    if (!trip) return false;
+    if (filters.returnStatus === "returned") return Boolean(trip.emptyReturnedAt);
+    if (trip.emptyReturnedAt) return false;
+    const freeTimeEndsAt = trip.freeTimeEndsAt || trip.emptyReturnDueAt;
+    if (!freeTimeEndsAt) return filters.returnStatus === "active";
+    const days = Math.ceil((freeTimeEndsAt.getTime() - Date.now()) / 86400000);
+    if (filters.returnStatus === "overdue") return days < 0;
+    if (filters.returnStatus === "soon") return days >= 0 && days <= 2;
+    return days > 2;
+  });
+
+  const emptyReturnSheet = workbook.addWorksheet("إعادة الفارغ", { views: [{ rightToLeft: true }] });
+  emptyReturnSheet.columns = [
+    { header: "تاريخ الموعد", key: "appointmentDate", width: 18 },
+    { header: "وقت الموعد", key: "appointmentTime", width: 14 },
+    { header: "الشركة المرتبطة", key: "customer", width: 28 },
+    { header: "مرجع الموعد", key: "appointmentReference", width: 22 },
+    { header: "رقم الفاتورة", key: "invoiceNumber", width: 22 },
+    { header: "الرقم الداخلي", key: "internalInvoiceNumber", width: 20 },
+    { header: "حاوية الموعد", key: "appointmentContainerNumber", width: 20 },
+    { header: "حاوية الفاتورة", key: "invoiceContainerNumber", width: 20 },
+    { header: "الميناء", key: "port", width: 26 },
+    { header: "المنطقة / البوابة", key: "zoneGate", width: 24 },
+    { header: "لوحة المركبة", key: "vehiclePlateNumber", width: 20 },
+    { header: "اسم السائق", key: "driverName", width: 24 },
+    { header: "جوال السائق", key: "driverMobileNumber", width: 20 },
+    { header: "إجمالي فاتورة المورد", key: "invoiceTotalAmount", width: 24 },
+    { header: "تاريخ السداد", key: "paymentDate", width: 18 },
+    { header: "آخر موعد للسداد", key: "paymentDeadline", width: 20 },
+    { header: "البيان / وثيقة النقل", key: "tripReference", width: 24 },
+    { header: "رقم فاتورة العميل", key: "tripInvoiceNumber", width: 24 },
+    { header: "حالة الربط", key: "linkStatus", width: 20 }
+  ];
+  emptyReturnSheet.views = [{ rightToLeft: true, state: "frozen", ySplit: 1 }];
+  emptyReturnSheet.autoFilter = { from: "A1", to: "S1" };
+  emptyReturnSheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+  emptyReturnSheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF17324D" } };
+  for (const column of [1, 15, 16]) emptyReturnSheet.getColumn(column).numFmt = "yyyy-mm-dd";
+  emptyReturnSheet.getColumn(14).numFmt = "#,##0.00";
+  for (const invoice of filteredEmptyReturnInvoices) {
+    const trip = invoice.trip;
+    emptyReturnSheet.addRow({
+      appointmentDate: invoice.appointmentDate || invoice.createdAt,
+      appointmentTime: invoice.appointmentTime || "",
+      customer: invoice.customer?.name || invoice.customerName || "",
+      appointmentReference: invoice.appointmentReferenceNumber,
+      invoiceNumber: invoice.invoiceNumber,
+      internalInvoiceNumber: invoice.internalInvoiceNumber || "",
+      appointmentContainerNumber: invoice.appointmentContainerNumber || "",
+      invoiceContainerNumber: invoice.invoiceContainerNumber,
+      port: invoice.appointmentPortName || "",
+      zoneGate: invoice.appointmentZoneGateName || "",
+      vehiclePlateNumber: invoice.appointmentVehiclePlateNumber || "",
+      driverName: invoice.appointmentDriverName || "",
+      driverMobileNumber: invoice.appointmentDriverMobileNumber || "",
+      invoiceTotalAmount: Number(invoice.invoiceTotalAmount),
+      paymentDate: invoice.paymentDate || "",
+      paymentDeadline: invoice.paymentDeadline || "",
+      tripReference: trip?.customsClearance?.declarationNumber ||
+        trip?.transportDocument?.documentNumber || "",
+      tripInvoiceNumber: trip?.invoice?.invoiceNumber || "",
+      linkStatus: trip ? "مرتبطة برحلة" : "غير مرتبطة"
+    });
+  }
+
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   res.setHeader("Content-Disposition", `attachment; filename="north-world-report-${new Date().toISOString().slice(0, 10)}.xlsx"`);
   await workbook.xlsx.write(res);

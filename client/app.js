@@ -491,6 +491,38 @@ const TRANSLATIONS = Object.freeze({
   "المسار": "Route",
   "تم تحديث تتبع الرحلات.": "Trip tracking refreshed.",
   "أرشيف الوثائق": "Document Archive",
+  "تحديد كل عمليات النقل الظاهرة": "Select all visible transport operations",
+  "أرشيف الوثائق ومواعيد إعادة الفارغ": "Document and Empty Return Archive",
+  "ابحث عن وثائق النقل وفواتير ومواعيد إعادة الفارغ حسب الشركة أو المرجع أو الحاوية.": "Search transport documents and empty return invoices or appointments by company, reference, or container.",
+  "تظهر وثائق النقل ومواعيد وفواتير إعادة الفارغ المرتبطة بالشركة. تُستخدم تواريخ الموعد لهذا السجل، وتواريخ الفسح للوثائق فقط.": "Transport documents and company-linked empty return records appear here. Appointment dates apply to these records; clearance dates apply to documents only.",
+  "تُطبق فلاتر الشركة والتاريخ والميناء؛ تواريخ الفسح وحالة العودة تخص الرحلات فقط.": "Company, date, and port filters apply; clearance dates and return status are for trips only.",
+  "مواعيد وفواتير إعادة الفارغ": "Empty Return Appointments and Invoices",
+  "موعد إعادة فارغ": "Empty Return Appointment",
+  "موعد": "Appointment",
+  "سجل": "Record",
+  "مفوترة:": "Invoiced:",
+  "مرتبطة:": "Linked:",
+  "تاريخ الموعد:": "Appointment date:",
+  "مرجع الموعد:": "Appointment reference:",
+  "الشركة:": "Company:",
+  "السائق:": "Driver:",
+  "الرحلة:": "Trip:",
+  "لا توجد مواعيد وفواتير إعادة فارغ مطابقة للفلاتر.": "No empty return appointments or invoices match these filters.",
+  "تاريخ الموعد": "Appointment date",
+  "الشركة المرتبطة": "Linked company",
+  "مرجع الموعد": "Appointment reference",
+  "رقم الفاتورة": "Invoice number",
+  "حاوية الموعد": "Appointment container",
+  "حاوية الفاتورة": "Invoice container",
+  "السائق والجوال": "Driver and mobile",
+  "الميناء / البوابة": "Port / gate",
+  "إجمالي فاتورة المورد": "Supplier invoice total",
+  "الرحلة / حالة الفوترة": "Trip / billing status",
+  "لا توجد سجلات مطابقة": "No matching records",
+  "لا توجد رحلات مطابقة للفلاتر": "No trips match these filters",
+  "الأرشيف فارغ": "The archive is empty",
+  "جرّب البحث برقم مختلف.": "Try searching for a different number.",
+  "ستظهر الوثائق ومواعيد إعادة الفارغ هنا بعد حفظها.": "Documents and empty return appointments will appear here after they are saved.",
   "سجل العمليات": "Operation Log",
   "حسابات المستخدمين": "User Accounts",
   "الإعداد الأول": "Initial Setup",
@@ -3718,6 +3750,47 @@ function getFilteredArchiveDocs(query = "") {
   }));
 }
 
+function emptyReturnInvoiceDate(invoice) {
+  return String(invoice.appointmentDate || invoice.createdAt || "").slice(0, 10);
+}
+
+function getFilteredArchiveEmptyReturnInvoices(query = "") {
+  const term = String(query || "").trim().toLowerCase();
+  const from = $("#archive-from").value;
+  const to = $("#archive-to").value;
+  const customer = $("#archive-customer").value.trim().toLowerCase();
+  const matches = (state.emptyReturnInvoices || []).filter(invoice => {
+    const appointmentDate = emptyReturnInvoiceDate(invoice);
+    if ((from && appointmentDate < from) || (to && appointmentDate > to)) return false;
+    if (customer && !String(invoice.customerName || "").toLowerCase().includes(customer)) return false;
+    const linkedTrip = state.docs.find(trip => trip.tripId === invoice.tripId);
+    const searchable = [
+      invoice.customerName,
+      invoice.appointmentReferenceNumber,
+      invoice.invoiceAppointmentReference,
+      invoice.invoiceNumber,
+      invoice.internalInvoiceNumber,
+      invoice.appointmentContainerNumber,
+      invoice.invoiceContainerNumber,
+      invoice.appointmentPortName,
+      invoice.appointmentZoneGateName,
+      invoice.appointmentVehiclePlateNumber,
+      invoice.appointmentDriverName,
+      invoice.appointmentDriverMobileNumber,
+      linkedTrip?.declarationNumber,
+      linkedTrip?.documentNumber,
+      invoice.tripInvoiceNumber,
+      ...(invoice.attachments || []).map(file => file.name)
+    ];
+    return !term || searchable.some(value => String(value || "").toLowerCase().includes(term));
+  });
+  const direction = $("#archive-sort").value === "newest" ? -1 : 1;
+  return matches.sort((a, b) =>
+    direction * emptyReturnInvoiceDate(a).localeCompare(emptyReturnInvoiceDate(b)) ||
+    String(a.id).localeCompare(String(b.id))
+  );
+}
+
 function updateArchiveSelectionControls(matches = getFilteredArchiveDocs($("#archive-query").value)) {
   const selectedVisible = matches.filter(doc => selectedArchiveTripIds.has(doc.tripId)).length;
   const selectAll = $("#archive-select-all");
@@ -3736,14 +3809,15 @@ function renderArchive(query = "") {
     if (!availableTripIds.has(tripId)) selectedArchiveTripIds.delete(tripId);
   }
   const matches = getFilteredArchiveDocs(query);
-  $("#archive-count").textContent = `${matches.length} وثيقة`;
+  const emptyReturnMatches = getFilteredArchiveEmptyReturnInvoices(query);
+  $("#archive-count").textContent = `${matches.length + emptyReturnMatches.length} ${translateText("سجل")}`;
   updateArchiveSelectionControls(matches);
   const container = $("#archive-results");
-  if (!matches.length) {
-    container.innerHTML = `<div class="panel empty-state"><span>▣</span><strong>${term ? "لا توجد وثائق مطابقة" : "الأرشيف فارغ"}</strong><p>${term ? "جرّب البحث برقم مختلف." : "ستظهر الوثائق هنا بعد إصدارها."}</p></div>`;
+  if (!matches.length && !emptyReturnMatches.length) {
+    container.innerHTML = `<div class="panel empty-state"><span>▣</span><strong>${translateText(term ? "لا توجد سجلات مطابقة" : "الأرشيف فارغ")}</strong><p>${translateText(term ? "جرّب البحث برقم مختلف." : "ستظهر الوثائق ومواعيد إعادة الفارغ هنا بعد حفظها.")}</p></div>`;
     return;
   }
-  container.innerHTML = matches.map(doc => {
+  const documentCards = matches.map(doc => {
     const truck = truckForTrip(doc);
     const driver = driverById(doc.driverId);
     const status = documentStatus(doc);
@@ -3755,6 +3829,21 @@ function renderArchive(query = "") {
       <div class="archive-actions"><button class="button button-secondary" data-action="pdf" data-id="${escapeHtml(doc.id)}">عرض / PDF</button>${doc.returnedAt || doc.cancelledAt ? "" : `<label class="eir-field">رقم إيصال EIR (اختياري)<input type="text" data-return-eir autocomplete="off"></label>`}${doc.cancelledAt ? `<span class="status-pill status-maintenance">${translateText("الملغاة")}</span>` : `<button class="button button-light" data-action="return" data-id="${escapeHtml(doc.id)}" ${doc.returnedAt ? "disabled" : ""}>تسجيل الإعادة</button>`}</div>
     </article>`;
   }).join("");
+  const emptyReturnCards = emptyReturnMatches.map(invoice => {
+    const linkedTrip = state.docs.find(trip => trip.tripId === invoice.tripId);
+    const attachmentLinks = renderAttachmentLinks(
+      invoice.attachments || [],
+      "مرفقات إعادة الفارغ"
+    );
+    return `<article class="archive-card empty-return-archive-card">
+      <div class="archive-record-mark">↻</div>
+      <div><h3>${translateText("فاتورة إعادة الفارغ")} ${escapeHtml(invoice.invoiceNumber)}</h3><p>${translateText("تاريخ الموعد:")} ${formatDate(invoice.appointmentDate || invoice.createdAt)} ${escapeHtml(invoice.appointmentTime || "")}</p></div>
+      <div><span class="status-pill status-pending">${translateText("موعد إعادة فارغ")}</span><p>${translateText("مرجع الموعد:")} ${escapeHtml(invoice.appointmentReferenceNumber)}</p></div>
+      <div class="archive-meta">${translateText("الشركة:")} ${escapeHtml(invoice.customerName || "—")}<br>${translateText("الحاوية:")} ${escapeHtml(invoice.appointmentContainerNumber || invoice.invoiceContainerNumber)}<br>${translateText("السائق:")} ${escapeHtml(invoice.appointmentDriverName || "—")} · ${escapeHtml(invoice.appointmentDriverMobileNumber || "—")}<br>${translateText("الرحلة:")} ${escapeHtml(linkedTrip?.declarationNumber || linkedTrip?.documentNumber || translateText("غير مرتبطة"))}</div>
+      <div class="archive-actions"><strong>${formatCurrency(invoice.invoiceTotalAmount)}</strong>${attachmentLinks}</div>
+    </article>`;
+  }).join("");
+  container.innerHTML = `${documentCards}${emptyReturnCards ? `<section class="archive-empty-return-group"><div class="panel-heading"><div><h2>${translateText("مواعيد وفواتير إعادة الفارغ")}</h2><p>${emptyReturnMatches.length} ${translateText("سجل")}</p></div></div>${emptyReturnCards}</section>` : ""}`;
 }
 
 async function exportSelectedArchivePdf() {
@@ -3932,9 +4021,29 @@ function filteredDocs() {
   }).sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
 }
 
+function filteredEmptyReturnInvoices() {
+  const from = $("#filter-from").value;
+  const to = $("#filter-to").value;
+  const port = $("#filter-port").value.trim().toLowerCase();
+  const customer = $("#filter-customer").value.trim().toLowerCase();
+  const status = $("#filter-return").value;
+  return (state.emptyReturnInvoices || []).filter(invoice => {
+    const appointmentDate = emptyReturnInvoiceDate(invoice);
+    if ((from && appointmentDate < from) || (to && appointmentDate > to)) return false;
+    if (customer && !String(invoice.customerName || "").toLowerCase().includes(customer)) return false;
+    if (port && !String(invoice.appointmentPortName || "").toLowerCase().includes(port)) return false;
+    if (status) {
+      const trip = state.docs.find(item => item.tripId === invoice.tripId);
+      if (!trip || returnState(trip) !== status) return false;
+    }
+    return true;
+  }).sort((a, b) => emptyReturnInvoiceDate(b).localeCompare(emptyReturnInvoiceDate(a)));
+}
+
 function renderReports() {
   populatePortFilter();
   const docs = filteredDocs();
+  const emptyReturnInvoices = filteredEmptyReturnInvoices();
   $("#report-count").textContent = `${docs.length} عملية`;
   $("#report-empty").classList.toggle("hidden", docs.length > 0);
   $("#report-rows").innerHTML = docs.map(doc => {
@@ -3953,6 +4062,29 @@ function renderReports() {
       <td class="${returned.className}">${returned.text}<br>إيصال EIR: ${escapeHtml(doc.eir || "—")}<br>المهلة المجانية: ${formatDate(doc.freeTimeEndsAt)}</td>
     </tr>`;
   }).join("");
+  $("#empty-return-report-count").textContent = `${emptyReturnInvoices.length} ${translateText("موعد")}`;
+  $("#empty-return-report-rows").innerHTML = emptyReturnInvoices.length
+    ? emptyReturnInvoices.map(invoice => {
+      const trip = state.docs.find(item => item.tripId === invoice.tripId);
+      const tripLabel = invoice.tripInvoiceNumber
+        ? `${translateText("مفوترة:")} ${invoice.tripInvoiceNumber}`
+        : trip
+          ? `${translateText("مرتبطة:")} ${trip.declarationNumber || trip.documentNumber || trip.tripId}`
+          : translateText("غير مرتبطة");
+      return `<tr>
+        <td>${formatDate(invoice.appointmentDate || invoice.createdAt)}<br>${escapeHtml(invoice.appointmentTime || "—")}</td>
+        <td>${escapeHtml(invoice.customerName || "—")}</td>
+        <td>${escapeHtml(invoice.appointmentReferenceNumber || "—")}</td>
+        <td>${escapeHtml(invoice.invoiceNumber)}${invoice.internalInvoiceNumber ? `<br><small>${escapeHtml(invoice.internalInvoiceNumber)}</small>` : ""}</td>
+        <td>${escapeHtml(invoice.appointmentContainerNumber || "—")}</td>
+        <td>${escapeHtml(invoice.invoiceContainerNumber || "—")}</td>
+        <td>${escapeHtml(invoice.appointmentDriverName || "—")}<br>${escapeHtml(invoice.appointmentDriverMobileNumber || "—")}</td>
+        <td>${escapeHtml(invoice.appointmentPortName || "—")}<br>${escapeHtml(invoice.appointmentZoneGateName || "—")}</td>
+        <td>${formatCurrency(invoice.invoiceTotalAmount)}</td>
+        <td>${escapeHtml(tripLabel)}</td>
+      </tr>`;
+    }).join("")
+    : `<tr><td colspan="10" class="empty-cell">${translateText("لا توجد مواعيد وفواتير إعادة فارغ مطابقة للفلاتر.")}</td></tr>`;
   renderDetailedStatement(docs);
 }
 

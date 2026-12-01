@@ -361,6 +361,10 @@ tbody tr:hover { background: #fbfcfe; }
 
 .archive-count { color: #77889a; font-size: 10px; }
 .archive-card { display: grid; grid-template-columns: 28px minmax(145px, .8fr) minmax(120px, .6fr) minmax(180px, 1fr) auto; align-items: center; gap: 15px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+.archive-empty-return-group { display: grid; gap: 12px; }
+.archive-empty-return-group > .panel-heading { margin: 4px 0; }
+.empty-return-archive-card .archive-actions { flex-direction: column; align-items: flex-start; }
+.archive-record-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #228d70; background: #e8f5f0; font-size: 15px; }
 .archive-card h3 { margin: 0; color: #347eb8; font-size: 11px; }
 .archive-card p { margin: 4px 0 0; color: #94a1ae; font-size: 9px; }
 .archive-meta { color: #607387; font-size: 10px; line-height: 1.8; }

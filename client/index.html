@@ -670,7 +670,7 @@
         </section>
 
         <section class="view" id="view-archive">
-          <div class="page-heading"><div><span class="eyebrow">المستندات</span><h1>أرشيف الوثائق</h1><p>ابحث برقم البيان أو الحاوية أو الوثيقة أو لوحة الشاحنة.</p></div><span class="archive-count" id="archive-count">0 وثيقة</span></div>
+          <div class="page-heading"><div><span class="eyebrow">المستندات</span><h1>أرشيف الوثائق ومواعيد إعادة الفارغ</h1><p>ابحث عن وثائق النقل وفواتير ومواعيد إعادة الفارغ حسب الشركة أو المرجع أو الحاوية.</p></div><span class="archive-count" id="archive-count">0 سجل</span></div>
           <section class="panel archive-tools">
             <label class="search-input-wrap"><span>⌕</span><input id="archive-query" type="search" placeholder="ابحث في الأرشيف..." autocomplete="off"></label>
             <label class="field">من تاريخ العملية<input id="archive-from" type="date"></label>
@@ -680,12 +680,12 @@
             <label class="field">اسم الشركة<input id="archive-customer" type="search" placeholder="ابحث باسم الشركة" autocomplete="off"></label>
             <label class="field">ترتيب العمليات<select id="archive-sort"><option value="oldest">الأقدم إلى الأحدث</option><option value="newest">الأحدث إلى الأقدم</option></select></label>
             <div class="archive-selection-tools">
-              <label class="archive-select-all"><input id="archive-select-all" type="checkbox"><span>تحديد كل النتائج الظاهرة</span></label>
+              <label class="archive-select-all"><input id="archive-select-all" type="checkbox"><span>تحديد كل عمليات النقل الظاهرة</span></label>
               <span id="archive-selection-count">0 عملية محددة</span>
             </div>
             <label class="field">ملفات PDF للدمج<select id="archive-pdf-type"><option value="clearance">PDF الفسح فقط</option><option value="transport">PDF وثائق النقل فقط</option><option value="both">PDF الفسح ووثائق النقل</option></select></label>
             <button id="archive-export-pdf" class="button button-danger" type="button" disabled>تصدير PDF للعمليات المحددة</button>
-            <div class="search-hint">تظهر الوثائق وطلبات الرحلات المحفوظة في قاعدة بيانات الشركة.</div>
+            <div class="search-hint">تظهر وثائق النقل ومواعيد وفواتير إعادة الفارغ المرتبطة بالشركة. تُستخدم تواريخ الموعد لهذا السجل، وتواريخ الفسح للوثائق فقط.</div>
           </section>
           <div id="archive-results" class="result-list"></div>
         </section>
@@ -748,7 +748,11 @@
         <section class="view" id="view-reports">
           <div class="page-heading"><div><span class="eyebrow">تحليل العمليات</span><h1>سجل العمليات</h1><p>تصفية تفاصيل الفسح ووثائق النقل وعودة الحاويات الفارغة.</p></div><button id="export-excel" class="button button-green"><span>⇩</span> تصدير إلى Excel</button></div>
           <section class="panel filters-panel"><div class="filters-grid"><label class="field">من تاريخ العملية<input id="filter-from" type="date"></label><label class="field">إلى تاريخ العملية<input id="filter-to" type="date"></label><label class="field">من تاريخ الفسح<input id="filter-clearance-from" type="date"></label><label class="field">إلى تاريخ الفسح<input id="filter-clearance-to" type="date"></label><label class="field">الميناء<select id="filter-port"><option value="">كل الموانئ</option></select></label><label class="field">الشركة<input id="filter-customer" placeholder="اسم الشركة"></label><label class="field">حالة عودة الفارغ<select id="filter-return"><option value="">كل الحالات</option><option value="returned">تمت الإعادة</option><option value="soon">تقترب المهلة</option><option value="overdue">متأخرة</option><option value="active">ضمن المهلة</option></select></label><button id="clear-filters" class="button button-light">مسح الفلاتر</button></div></section>
-          <section class="panel report-panel"><div class="panel-heading"><div><h2>سجل العمليات</h2><p id="report-count">0 عملية</p></div><span class="report-hint">تُحدّث النتائج تلقائياً حسب الفلاتر</span></div><div class="table-scroll report-scroll"><table class="report-table"><thead><tr><th>تاريخ العملية / الفسح</th><th>الشركة المستلمة</th><th>السائق وبياناته</th><th>وثيقة بيان</th><th>الشاحنة</th><th>الحاوية والتفاصيل</th><th>المسار</th><th>عودة الفارغ / EIR</th></tr></thead><tbody id="report-rows"></tbody></table></div><div id="report-empty" class="empty-state hidden"><span>⌕</span><strong>لا توجد نتائج مطابقة</strong><p>جرّب تغيير الفلاتر أو مسحها.</p></div></section>
+          <section class="panel report-panel"><div class="panel-heading"><div><h2>سجل العمليات</h2><p id="report-count">0 عملية</p></div><span class="report-hint">تُحدّث النتائج تلقائياً حسب الفلاتر</span></div><div class="table-scroll report-scroll"><table class="report-table"><thead><tr><th>تاريخ العملية / الفسح</th><th>الشركة المستلمة</th><th>السائق وبياناته</th><th>وثيقة بيان</th><th>الشاحنة</th><th>الحاوية والتفاصيل</th><th>المسار</th><th>عودة الفارغ / EIR</th></tr></thead><tbody id="report-rows"></tbody></table></div><div id="report-empty" class="empty-state hidden"><span>⌕</span><strong>لا توجد رحلات مطابقة للفلاتر</strong><p>جرّب تغيير الفلاتر أو مسحها.</p></div></section>
+          <section class="panel report-panel">
+            <div class="panel-heading"><div><h2>مواعيد وفواتير إعادة الفارغ</h2><p id="empty-return-report-count">0 موعد</p></div><span class="report-hint">تُطبق فلاتر الشركة والتاريخ والميناء؛ تواريخ الفسح وحالة العودة تخص الرحلات فقط.</span></div>
+            <div class="table-scroll report-scroll"><table class="report-table"><thead><tr><th>تاريخ الموعد</th><th>الشركة المرتبطة</th><th>مرجع الموعد</th><th>رقم الفاتورة</th><th>حاوية الموعد</th><th>حاوية الفاتورة</th><th>السائق والجوال</th><th>الميناء / البوابة</th><th>إجمالي فاتورة المورد</th><th>الرحلة / حالة الفوترة</th></tr></thead><tbody id="empty-return-report-rows"></tbody></table></div>
+          </section>
           <section class="panel detailed-statement-panel">
             <div class="panel-heading"><div><h2>الكشف التفصيلي</h2><p>كشف حساب مجمع للرحلات والضرائب مطابق لتقرير شركة وساع الشرق.</p></div><button id="print-detailed-statement" class="button button-primary" type="button">🖨 طباعة الكشف التفصيلي</button></div>
             <div id="detailed-statement-area" class="detailed-statement"></div>
