@@ -1147,6 +1147,15 @@ function createPdfToolError(translationKey, values = {}) {
   return error;
 }
 
+function validatePdfFile(file) {
+  if (!file) throw createPdfToolError("اختر ملف PDF أولاً.");
+  if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
+    throw createPdfToolError("اختر ملف PDF صالحاً.");
+  }
+  if (file.size < 5) throw createPdfToolError("ملف PDF فارغ أو غير صالح.");
+  return file;
+}
+
 function loadPdfLibrary() {
   if (window.PDFLib?.PDFDocument) return Promise.resolve(window.PDFLib);
   if (pdfLibPromise) return pdfLibPromise;
@@ -1222,6 +1231,7 @@ async function handlePdfMerge(event) {
   button.disabled = true;
   showPdfToolStatus(status, "جارٍ تحميل المكتبة ومعالجة الملف...");
   try {
+    files.forEach(validatePdfFile);
     const { PDFDocument } = await loadPdfLibrary();
     const merged = await PDFDocument.create();
     for (const file of files) {
@@ -1283,6 +1293,7 @@ async function handlePdfSplit(event) {
   button.disabled = true;
   showPdfToolStatus(status, "جارٍ تحميل المكتبة ومعالجة الملف...");
   try {
+    validatePdfFile(file);
     const { PDFDocument } = await loadPdfLibrary();
     const source = await PDFDocument.load(await file.arrayBuffer());
     const ranges = parsePdfPageRanges($("#pdf-split-ranges").value, source.getPageCount());
@@ -1457,6 +1468,7 @@ async function handlePdfToWord(event) {
   button.disabled = true;
   showPdfToolStatus(status, "جارٍ استخراج النصوص من ملف PDF...");
   try {
+    validatePdfFile(file);
     const pages = await extractPdfPages(file);
     if (!pages.some(lines => lines.length)) {
       throw createPdfToolError("لا يوجد نص قابل للاستخراج في هذا الملف. قد يكون ممسوحاً ضوئياً أو محمياً.");
@@ -1539,6 +1551,7 @@ async function handlePdfEditorFileChange() {
 
   showPdfToolStatus(status, "جارٍ تحميل مكتبة PDF ومعاينة الصفحة...");
   try {
+    validatePdfFile(file);
     if (pdfEditorRenderTask) pdfEditorRenderTask.cancel();
     if (pdfEditorPreviewDocument) await pdfEditorPreviewDocument.destroy();
     pdfEditorPreviewDocument = null;
@@ -1666,6 +1679,7 @@ async function handlePdfEditorSubmit(event) {
   button.disabled = true;
   showPdfToolStatus(status, "جارٍ تجهيز ملف PDF للتنزيل...");
   try {
+    validatePdfFile(file);
     const { PDFDocument } = await loadPdfLibrary();
     const pdf = await PDFDocument.load(await file.arrayBuffer());
     const pageNumber = Number($("#pdf-edit-page").value);

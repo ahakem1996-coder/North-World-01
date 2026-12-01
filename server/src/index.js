@@ -20,6 +20,10 @@ app.disable("x-powered-by");
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
+      scriptSrc: ["'self'"],
+      workerSrc: ["'self'", "blob:"],
+      childSrc: ["'self'", "blob:"],
+      connectSrc: ["'self'", "blob:"],
       upgradeInsecureRequests: env.NODE_ENV === "production" ? [] : null
     }
   },
