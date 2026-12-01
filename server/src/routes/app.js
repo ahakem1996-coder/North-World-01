@@ -52,7 +52,8 @@ const domesticTripSchema = z.object({
   destination: z.string().trim().min(1).max(240),
   truckId: z.string().min(1),
   driverId: z.string().min(1),
-  manualDocumentDate: z.string().date().optional().or(z.literal(""))
+  manualDocumentDate: z.string().date().optional().or(z.literal("")),
+  sendToDriver: z.boolean().optional()
 });
 const tripExpenseSchema = z.object({
   tripId: z.string().trim().min(1),
@@ -378,7 +379,7 @@ function mapTrip(trip) {
     driverId: trip.driverId,
     returnDueAt: trip.emptyReturnDueAt?.toISOString().slice(0, 10) || "",
     freeTimeEndsAt: trip.freeTimeEndsAt?.toISOString().slice(0, 10) || "",
-    requestStatus: trip.cancelledAt ? "CANCELLED" : trip.driverAcceptedAt ? "ACCEPTED" : "PENDING",
+    requestStatus: trip.cancelledAt ? "CANCELLED" : trip.driverAcceptedAt ? "ACCEPTED" : trip.driverRequestSent ? "PENDING" : "DRAFT",
     cancelledAt: trip.cancelledAt?.toISOString() || "",
     acceptedAt: trip.driverAcceptedAt?.toISOString() || "",
     tripStageIndex: completed ? tripStages.length - 1 : trip.driverAcceptedAt ? Math.max(0, stageIndex) : -1,
@@ -512,7 +513,7 @@ async function getAppState(req) {
   const [trucks, drivers, clearances, trips, accounts, ports, tripExpenses, fasahAppointments, tariffs, invoices, customers] = await Promise.all([
     prisma.truck.findMany({
       where: isDriver
-        ? { trips: { some: { driverId } } }
+        ? { trips: { some: { driverId, driverRequestSent: true } } }
         : {},
       orderBy: { fleetNumber: "asc" }
     }),
@@ -526,7 +527,7 @@ async function getAppState(req) {
       orderBy: { createdAt: "desc" }
     }),
     prisma.trip.findMany({
-      where: isDriver ? { driverId } : {},
+      where: isDriver ? { driverId, driverRequestSent: true } : {},
       include: tripInclude,
       orderBy: { operationAt: "desc" }
     }),
@@ -545,7 +546,7 @@ async function getAppState(req) {
     }),
     isDriver ? Promise.resolve([]) : prisma.port.findMany({ orderBy: { name: "asc" } }),
     prisma.tripExpense.findMany({
-      where: isDriver ? { trip: { is: { driverId } } } : {},
+      where: isDriver ? { trip: { is: { driverId, driverRequestSent: true } } } : {},
       include: tripExpenseInclude,
       orderBy: { createdAt: "desc" }
     }),
@@ -1716,6 +1717,7 @@ router.post("/trips/domestic", requireAdmin, async (req, res) => {
         truckSerialNumber: truck.serialNumber,
         truckModel: truck.model,
         driverId: driver.id,
+        driverRequestSent: parsed.data.sendToDriver ?? true,
         customerId: customer.id
       },
       include: tripInclude
@@ -1734,6 +1736,40 @@ router.post("/trips/domestic", requireAdmin, async (req, res) => {
   }, { isolationLevel: "Serializable" });
 
   res.status(201).json(mapTrip(trip));
+});
+
+router.post("/trips/domestic/:id/send", requireAdmin, async (req, res) => {
+  const trip = await prisma.$transaction(async tx => {
+    const current = await findEditableDomesticTrip(tx, req.params.id);
+    if (current.driverRequestSent) {
+      throw Object.assign(new Error("domestic_trip_already_sent"), {
+        statusCode: 409,
+        publicCode: "domestic_trip_already_sent"
+      });
+    }
+
+    const driver = await tx.driver.findFirst({
+      where: {
+        id: current.driverId,
+        isActive: true,
+        deletedAt: null,
+        user: { is: { role: "DRIVER", isActive: true, deletedAt: null } }
+      }
+    });
+    if (!driver) {
+      throw Object.assign(new Error("driver_account_required"), { statusCode: 409, publicCode: "driver_account_required" });
+    }
+
+    const updated = await tx.trip.update({
+      where: { id: current.id },
+      data: { driverRequestSent: true },
+      include: tripInclude
+    });
+    await writeAudit(tx, req, "trip.domestic_request_sent", "Trip", updated.id);
+    return updated;
+  }, { isolationLevel: "Serializable" });
+
+  res.json(mapTrip(trip));
 });
 
 async function findEditableDomesticTrip(tx, tripId) {
@@ -1772,6 +1808,12 @@ router.patch("/trips/domestic/:id", requireAdmin, async (req, res) => {
 
   const trip = await prisma.$transaction(async tx => {
     const current = await findEditableDomesticTrip(tx, req.params.id);
+    if (current.driverRequestSent && parsed.data.sendToDriver === false) {
+      throw Object.assign(new Error("domestic_trip_already_sent"), {
+        statusCode: 409,
+        publicCode: "domestic_trip_already_sent"
+      });
+    }
     const sameTruck = parsed.data.truckId === current.truckId;
     const truck = await tx.truck.findFirst({
       where: {
@@ -1854,7 +1896,8 @@ router.patch("/trips/domestic/:id", requireAdmin, async (req, res) => {
         truckPlateNumber: truck.plateNumber,
         truckSerialNumber: truck.serialNumber,
         truckModel: truck.model,
-        driverId: driver.id
+        driverId: driver.id,
+        ...(parsed.data.sendToDriver !== undefined ? { driverRequestSent: parsed.data.sendToDriver } : {})
       },
       include: tripInclude
     });
@@ -2566,7 +2609,7 @@ router.post("/trips/:id/accept", async (req, res) => {
   if (req.user.role !== "DRIVER") return res.status(403).json({ error: "driver_required" });
   const trip = await prisma.$transaction(async tx => {
     const current = await tx.trip.findUniqueOrThrow({ where: { id: req.params.id } });
-    if (current.driverId !== req.user.driverId || current.driverAcceptedAt || current.emptyReturnedAt || current.cancelledAt) {
+    if (current.driverId !== req.user.driverId || !current.driverRequestSent || current.driverAcceptedAt || current.emptyReturnedAt || current.cancelledAt) {
       throw Object.assign(new Error("trip_request_unavailable"), { statusCode: 409, publicCode: "trip_request_unavailable" });
     }
     const acceptedAt = new Date();

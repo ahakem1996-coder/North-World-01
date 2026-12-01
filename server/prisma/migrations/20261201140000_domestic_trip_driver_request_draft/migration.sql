@@ -1,0 +1,2 @@
+ALTER TABLE "Trip"
+ADD COLUMN "driverRequestSent" BOOLEAN NOT NULL DEFAULT true;

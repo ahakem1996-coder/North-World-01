@@ -281,6 +281,7 @@ model Trip {
   eirReceiptNumber    String?
   freeTimeEndsAt      DateTime?
   driverAcceptedAt    DateTime?
+  driverRequestSent   Boolean            @default(true)
   currentStage        TripStage?
   truckId             String?
   truckFleetNumber    String

@@ -92,6 +92,15 @@ const TRANSLATIONS = Object.freeze({
   "رحلة نقل خارج الميناء جديدة": "New Outside-Port Trip",
   "بيانات الرحلة خارج الميناء": "Outside-Port Trip Details",
   "حفظ وإرسال الطلب للسائق": "Save and Send Request to Driver",
+  "حفظ فقط": "Save Only",
+  "حفظ الرحلة دون إرسال الطلب للسائق": "Save Trip Without Sending the Request to the Driver",
+  "حفظ الرحلة وإرسال الطلب للسائق": "Save Trip and Send the Request to the Driver",
+  "محفوظة دون إرسال": "Saved Without Sending",
+  "مرسل للسائق": "Sent to Driver",
+  "إرسال للسائق": "Send to Driver",
+  "تم إرسال الطلب للسائق بنجاح.": "The request was sent to the driver.",
+  "تم حفظ الرحلة دون إرسال الطلب للسائق.": "The trip was saved without sending the request to the driver.",
+  "تم حفظ الرحلة وإرسال الطلب للسائق بنجاح.": "The trip was saved and the request was sent to the driver.",
   "تعديل رحلة النقل خارج الميناء": "Edit Outside-Port Trip",
   "حفظ تعديلات الرحلة": "Save Trip Changes",
   "لا يمكن تعديل أو حذف رحلة بدأت أو أُضيفت لفاتورة أو لها مصروفات.": "Trips that have started, been invoiced, or have expenses cannot be edited or deleted.",
@@ -1821,6 +1830,7 @@ const API_ERRORS = {
   invoice_amount_too_large: "إجمالي الفاتورة يتجاوز الحد المسموح به.",
   supplier_company_details_missing: "أكمل اسم الشركة والرقم الضريبي في معلومات الشركات لإنشاء رمز الفاتورة.",
   domestic_trip_unavailable: "لا يمكن تعديل أو حذف الرحلة بعد بدء تنفيذها أو إصدار فاتورة أو تسجيل مصروفات.",
+  domestic_trip_already_sent: "تم إرسال الطلب للسائق بالفعل ولا يمكن إلغاء الإرسال.",
   expense_trip_unavailable: "لا يمكن إضافة تكلفة لهذه الرحلة.",
   driver_only: "هذه الخدمة متاحة لحسابات السائقين فقط.",
   invalid_excel_file: "تعذر قراءة ملف Excel. ارفع ملفاً صالحاً بصيغة .xlsx.",
@@ -2159,6 +2169,15 @@ function clearanceStatusPill(status) {
 }
 
 function documentStatus(doc) {
+  if (doc.tripType === "DOMESTIC") {
+    if (doc.requestStatus === "DRAFT") {
+      return { text: translateText("محفوظة دون إرسال"), className: "status-pending" };
+    }
+    if (doc.requestStatus === "CANCELLED") return { text: translateText("ملغاة"), className: "status-neutral" };
+    if (doc.returnedAt) return { text: translateText("مكتملة"), className: "status-issued" };
+    if (doc.acceptedAt) return { text: translateText("قيد التنفيذ"), className: "status-on-trip" };
+    return { text: translateText("مرسل للسائق"), className: "status-pending" };
+  }
   if (doc.status === "DRAFT") return { text: translateText("مسودة داخلية — غير صادرة"), className: "status-pending" };
   if (doc.status === "FAILED") return { text: translateText("تعذر الإصدار الرسمي"), className: "status-maintenance" };
   if (doc.status === "CANCELLED") return { text: translateText("ملغاة"), className: "status-neutral" };
@@ -4703,7 +4722,16 @@ function renderDomesticTrips(query = "") {
         <td>${formatDate(doc.issuedAt)}</td>
         <td>${escapeHtml(driverName)}</td>
         <td>${escapeHtml(truckName)}</td>
-        <td><div class="row-actions"><button class="edit-account-button" type="button" data-action="edit-domestic-trip" data-id="${escapeHtml(doc.tripId)}" ${canManage ? "" : `disabled title="${translateText("لا يمكن تعديل أو حذف رحلة بدأت أو أُضيفت لفاتورة أو لها مصروفات.")}"`}>${translateText("تعديل")}</button><button class="delete-button" type="button" data-action="delete-domestic-trip" data-id="${escapeHtml(doc.tripId)}" ${canManage ? "" : `disabled title="${translateText("لا يمكن تعديل أو حذف رحلة بدأت أو أُضيفت لفاتورة أو لها مصروفات.")}"`}>${translateText("حذف")}</button></div></td>
+        <td>${doc.requestStatus === "DRAFT"
+          ? translateText("محفوظة دون إرسال")
+          : doc.requestStatus === "CANCELLED"
+            ? translateText("ملغاة")
+            : doc.returnedAt
+              ? translateText("مكتملة")
+              : doc.acceptedAt
+                ? translateText("قيد التنفيذ")
+                : translateText("مرسل للسائق")}</td>
+        <td><div class="row-actions"><button class="edit-account-button" type="button" data-action="edit-domestic-trip" data-id="${escapeHtml(doc.tripId)}" ${canManage ? "" : `disabled title="${translateText("لا يمكن تعديل أو حذف رحلة بدأت أو أُضيفت لفاتورة أو لها مصروفات.")}"`}>${translateText("تعديل")}</button>${doc.requestStatus === "DRAFT" ? `<button class="button button-primary" type="button" data-action="send-domestic-trip" data-id="${escapeHtml(doc.tripId)}">${translateText("إرسال للسائق")}</button>` : ""}<button class="delete-button" type="button" data-action="delete-domestic-trip" data-id="${escapeHtml(doc.tripId)}" ${canManage ? "" : `disabled title="${translateText("لا يمكن تعديل أو حذف رحلة بدأت أو أُضيفت لفاتورة أو لها مصروفات.")}"`}>${translateText("حذف")}</button></div></td>
       </tr>
     `;
   }).join("");
@@ -4711,7 +4739,7 @@ function renderDomesticTrips(query = "") {
 
 function domesticTripCanManage(doc) {
   return doc.tripType === "DOMESTIC" &&
-    doc.requestStatus === "PENDING" &&
+    ["PENDING", "DRAFT"].includes(doc.requestStatus) &&
     !doc.acceptedAt &&
     !doc.returnedAt &&
     doc.billingStatus === "UNBILLED" &&
@@ -4730,7 +4758,13 @@ function beginDomesticTripEdit(id) {
   editingDomesticTripId = trip.tripId;
   $("#domestic-form-wrap").classList.remove("hidden");
   $("#domestic-form-title").textContent = translateText("تعديل رحلة النقل خارج الميناء");
-  $("#domestic-submit-button").textContent = translateText("حفظ تعديلات الرحلة");
+  const isDraft = trip.requestStatus === "DRAFT";
+  $("#domestic-submit-button").textContent = translateText(isDraft
+    ? "حفظ الرحلة وإرسال الطلب للسائق"
+    : "حفظ تعديلات الرحلة");
+  $("#domestic-submit-button").value = "true";
+  $("#domestic-save-only-button").classList.toggle("hidden", !isDraft);
+  $("#domestic-save-only-button").textContent = translateText("حفظ فقط");
   $("#domestic-customer").value = trip.customerName || "";
   $("#domestic-origin").value = trip.origin || "";
   $("#domestic-destination").value = trip.destination || "";
@@ -4747,6 +4781,9 @@ function cancelDomesticTripEdit() {
   $("#domestic-form-wrap").classList.add("hidden");
   $("#domestic-form-title").textContent = translateText("بيانات الرحلة خارج الميناء");
   $("#domestic-submit-button").textContent = translateText("حفظ وإرسال الطلب للسائق");
+  $("#domestic-submit-button").value = "true";
+  $("#domestic-save-only-button").classList.remove("hidden");
+  $("#domestic-save-only-button").textContent = translateText("حفظ فقط");
   populateDomesticOptions();
 }
 
@@ -4770,6 +4807,17 @@ async function deleteDomesticTrip(id) {
   }
 }
 
+async function sendDomesticTrip(id) {
+  try {
+    await apiRequest(`/api/trips/domestic/${encodeURIComponent(id)}/send`, { method: "POST" });
+    await refreshServerState();
+    renderDomesticTrips($("#domestic-filter").value);
+    showToast("تم إرسال الطلب للسائق بنجاح.");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
 async function handleDomesticTripSubmit(event) {
   event.preventDefault();
   const isEditing = Boolean(editingDomesticTripId);
@@ -4779,6 +4827,7 @@ async function handleDomesticTripSubmit(event) {
   const driverId = $("#domestic-driver")?.value;
   const truckId = $("#domestic-truck")?.value;
   const manualDocumentDate = $("#domestic-doc-date")?.value || dateOnly();
+  const sendToDriver = event.submitter?.value !== "false";
 
   if (!customerName || !origin || !destination) {
     return showToast("أكمل اسم الشركة وموقعي التحميل والتسليم.", true);
@@ -4804,6 +4853,7 @@ async function handleDomesticTripSubmit(event) {
         truckId,
         driverId,
         manualDocumentDate,
+        sendToDriver,
       }
     });
 
@@ -4811,8 +4861,12 @@ async function handleDomesticTripSubmit(event) {
     await refreshServerState();
     renderDomesticTrips($("#domestic-filter").value);
     showToast(isEditing
-      ? "تم تعديل بيانات رحلة النقل خارج الميناء."
-      : "تم تسجيل رحلة النقل خارج الميناء وإرسال الطلب للسائق بنجاح!");
+      ? sendToDriver
+        ? "تم حفظ الرحلة وإرسال الطلب للسائق بنجاح."
+        : "تم حفظ الرحلة دون إرسال الطلب للسائق."
+      : sendToDriver
+        ? "تم تسجيل رحلة النقل خارج الميناء وإرسال الطلب للسائق بنجاح!"
+        : "تم حفظ الرحلة دون إرسال الطلب للسائق.");
     switchView("domestic");
   } catch (error) {
     showToast(error.message, true);
@@ -5628,6 +5682,7 @@ function init() {
     if (action.dataset.action === "delete-trip-expense") deleteTripExpense(action.dataset.id);
     if (action.dataset.action === "edit-domestic-trip") beginDomesticTripEdit(action.dataset.id);
     if (action.dataset.action === "delete-domestic-trip") deleteDomesticTrip(action.dataset.id);
+    if (action.dataset.action === "send-domestic-trip") sendDomesticTrip(action.dataset.id);
     if (action.dataset.action === "edit-tariff") editTariff(action.dataset.id);
     if (action.dataset.action === "delete-tariff") deleteTariff(action.dataset.id);
     if (action.dataset.action === "edit-company") editCompany(action.dataset.id);
@@ -5737,7 +5792,7 @@ function init() {
     const truck = truckById(event.target.dataset.id);
     if (!truck) return;
     if (event.target.matches(".truck-status")) {
-      if (state.docs.some(doc => doc.truckId === truck.id && doc.requestStatus === "PENDING") && event.target.value !== "ASSIGNED") {
+      if (state.docs.some(doc => doc.truckId === truck.id && ["PENDING", "DRAFT"].includes(doc.requestStatus)) && event.target.value !== "ASSIGNED") {
         renderFleet();
         return showToast("لا يمكن تغيير حالة شاحنة مرتبطة بطلب بانتظار قبول السائق.", true);
       }
@@ -5753,7 +5808,7 @@ function init() {
         showToast(error.message, true);
       }
     } else if (event.target.matches(".truck-driver")) {
-      if (state.docs.some(doc => doc.truckId === truck.id && doc.requestStatus === "PENDING")) {
+      if (state.docs.some(doc => doc.truckId === truck.id && ["PENDING", "DRAFT"].includes(doc.requestStatus))) {
         renderFleet();
         return showToast("لا يمكن تغيير سائق الشاحنة قبل قبول الطلب أو إلغائه.", true);
       }

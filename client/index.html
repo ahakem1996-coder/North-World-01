@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#10263f">
   <title>عَالَمُ الشَّمَالِ | إدارة النقل والحاويات</title>
   <link rel="icon" type="image/png" href="assets/north-world-logo.png">
-  <link rel="stylesheet" href="styles.css?v=20261201-3">
-  <script defer src="app.js?v=20261201-3"></script>
+  <link rel="stylesheet" href="styles.css?v=20261201-4">
+  <script defer src="app.js?v=20261201-4"></script>
 </head>
 <body>
   <section id="auth-screen" class="auth-screen">
@@ -279,7 +279,7 @@
 
           <div id="domestic-form-wrap" class="panel inline-form-wrap hidden">
             <form id="domestic-trip-form" class="inline-form">
-              <div class="form-section-title full-field"><div><h3 id="domestic-form-title">بيانات الرحلة خارج الميناء</h3><p>أدخل بيانات العميل والمسار وتعيين السائق ليتم إرسال الطلب إليه فوراً</p></div></div>
+              <div class="form-section-title full-field"><div><h3 id="domestic-form-title">بيانات الرحلة خارج الميناء</h3><p>أدخل بيانات العميل والمسار ثم اختر حفظ الرحلة أو إرسال الطلب للسائق</p></div></div>
               <label class="field">الشركة / العميل<input id="domestic-customer" name="customerName" required placeholder="اسم الشركة" list="customer-list"></label>
               <label class="field">موقع التحميل (من)<input id="domestic-origin" name="origin" required placeholder="مثال: مستودع الرياض، المصنع، المدينة..."></label>
               <label class="field">وجهة التسليم (إلى)<input id="domestic-destination" name="destination" required placeholder="مثال: الخرج، الدمام، مستودع العميل..."></label>
@@ -287,7 +287,8 @@
               <label class="field">السائق المكلف<select id="domestic-driver" name="driverId" required><option value="">اختر السائق</option></select></label>
               <label class="field">الشاحنة<select id="domestic-truck" name="truckId" required><option value="">اختر الشاحنة</option></select></label>
               <div class="inline-form-actions full-field">
-                <button id="domestic-submit-button" class="button button-primary" type="submit">حفظ وإرسال الطلب للسائق</button>
+                <button id="domestic-submit-button" class="button button-primary" type="submit" name="sendToDriver" value="true">حفظ وإرسال الطلب للسائق</button>
+                <button id="domestic-save-only-button" class="button button-light" type="submit" name="sendToDriver" value="false">حفظ فقط</button>
                 <button id="cancel-domestic-button" class="button button-light" type="button">إلغاء</button>
               </div>
             </form>
@@ -314,6 +315,7 @@
                     <th>تاريخ الرحلة / النقل</th>
                     <th>السائق المكلف</th>
                     <th>الشاحنة</th>
+                    <th>حالة الطلب</th>
                     <th>الإجراءات</th>
                   </tr>
                 </thead>
@@ -323,7 +325,7 @@
             <div id="domestic-empty" class="empty-state hidden">
               <span>⇄</span>
               <strong>لا توجد رحلات نقل خارج الميناء مسجلة</strong>
-              <p>يمكنك تسجيل أول رحلة نقل خارج الميناء الآن وإرسالها للسائق.</p>
+              <p>يمكنك تسجيل رحلة نقل خارج الميناء ثم إرسالها للسائق عند الحاجة.</p>
             </div>
           </section>
         </section>
