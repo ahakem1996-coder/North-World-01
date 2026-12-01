@@ -520,6 +520,10 @@ const TRANSLATIONS = Object.freeze({
   "الرحلة / حالة الفوترة": "Trip / billing status",
   "لا توجد سجلات مطابقة": "No matching records",
   "لا توجد رحلات مطابقة للفلاتر": "No trips match these filters",
+  "تقرير رحلات الشركات": "Company Trips Report",
+  "مرفقات الرحلة (PDF)": "Trip Attachments (PDF)",
+  "لا توجد مرفقات PDF لهذه الرحلة.": "No PDF attachments for this trip.",
+  "روابط ملفات PDF المرتبطة بكل رحلة.": "Links to PDF files associated with each trip.",
   "الأرشيف فارغ": "The archive is empty",
   "جرّب البحث برقم مختلف.": "Try searching for a different number.",
   "ستظهر الوثائق ومواعيد إعادة الفارغ هنا بعد حفظها.": "Documents and empty return appointments will appear here after they are saved.",
@@ -4040,12 +4044,52 @@ function filteredEmptyReturnInvoices() {
   }).sort((a, b) => emptyReturnInvoiceDate(b).localeCompare(emptyReturnInvoiceDate(a)));
 }
 
+function tripPdfAttachments(doc) {
+  const expenses = (state.tripExpenses || [])
+    .filter(expense => expense.tripId === doc.tripId)
+    .flatMap(expense => expense.attachments || []);
+  const emptyReturnAttachments = (state.emptyReturnInvoices || [])
+    .filter(invoice => invoice.tripId === doc.tripId)
+    .flatMap(invoice => invoice.attachments || []);
+  const attachments = [
+    ...(doc.clearanceAttachments || []),
+    ...(doc.attachments || []),
+    ...expenses,
+    ...emptyReturnAttachments
+  ];
+  const uniqueAttachments = new Map();
+  for (const attachment of attachments) {
+    if (attachment.id && attachment.contentType === "application/pdf") {
+      uniqueAttachments.set(attachment.id, attachment);
+    }
+  }
+  return [...uniqueAttachments.values()];
+}
+
 function renderReports() {
   populatePortFilter();
   const docs = filteredDocs();
   const emptyReturnInvoices = filteredEmptyReturnInvoices();
   $("#report-count").textContent = `${docs.length} عملية`;
   $("#report-empty").classList.toggle("hidden", docs.length > 0);
+  $("#company-trip-report-count").textContent = `${docs.length} ${translateText("رحلة")}`;
+  $("#company-trip-report-rows").innerHTML = docs.length
+    ? docs.map(doc => {
+      const clearanceDate = doc.clearanceDate || clearanceById(doc.clearanceId)?.clearedAt;
+      const attachments = renderAttachmentLinks(
+        tripPdfAttachments(doc),
+        "مرفقات الرحلة (PDF)"
+      );
+      return `<tr>
+        <td>${escapeHtml(doc.customerName || "—")}</td>
+        <td>من: ${escapeHtml(doc.origin || doc.port || "—")}<br>إلى: ${escapeHtml(doc.destination || "—")}</td>
+        <td>${escapeHtml(doc.containerNumber || "—")}</td>
+        <td>${formatDate(clearanceDate)}</td>
+        <td>${doc.returnedAt ? formatDate(doc.returnedAt) : "—"}</td>
+        <td>${attachments || `<span class="report-hint">${translateText("لا توجد مرفقات PDF لهذه الرحلة.")}</span>`}</td>
+      </tr>`;
+    }).join("")
+    : `<tr><td colspan="6" class="empty-cell">${translateText("لا توجد رحلات مطابقة للفلاتر")}</td></tr>`;
   $("#report-rows").innerHTML = docs.map(doc => {
     const truck = truckForTrip(doc);
     const driver = driverById(doc.driverId);

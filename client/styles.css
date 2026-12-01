@@ -418,6 +418,10 @@ tbody tr:hover { background: #fbfcfe; }
 .report-table td { min-width: 105px; }
 .report-table td:first-child { min-width: 115px; }
 .report-table td:nth-child(3), .report-table td:nth-child(6), .report-table td:nth-child(8) { min-width: 160px; }
+.company-trip-report-table { min-width: 1050px; }
+.company-trip-report-table td:last-child { min-width: 280px; }
+.company-trip-report-table .attachment-list { max-width: 320px; }
+.company-trip-report-table .attachment-list a { max-width: 100%; overflow-wrap: anywhere; }
 .return-soon { color: #b27b20; }
 .return-late { color: #c35353; }
 .return-done { color: #168661; }

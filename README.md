@@ -27,6 +27,8 @@ The Empty Return screen also accepts a text-based appointment ticket PDF and its
 
 Company-linked empty return records appear in the report and document archive, where they can be searched and filtered by company and appointment date. The report Excel export includes a separate worksheet for these appointments and invoices.
 
+The operations reports also include a company trip summary with route, container, customs-clearance date, and actual empty-return date. Each trip row provides download links for all associated PDF attachments from clearance, transport documents, trip expenses, and linked empty-return records.
+
 Clearance records can be edited from search results until they are linked to a trip. Editing preserves existing attachments unless new ones are added, and still requires official-proof confirmation for a cleared status. The clearance screen exports all records to an Arabic Excel workbook, or only records matching the current declaration/container search.
 
 Administrators can upload a text-based Fasah appointment confirmation PDF (up to 5 MB and 5 pages). The server extracts booking, vehicle, driver, entry, and exit fields locally; the administrator reviews and confirms them before the appointment and source PDF are saved. Scanned PDFs are not OCR-processed. Appointment tickets are stored separately and do not establish that customs clearance has been granted.
