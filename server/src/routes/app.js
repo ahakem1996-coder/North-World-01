@@ -3101,6 +3101,25 @@ router.patch("/invoices/:id/status", requireAdmin, async (req, res) => {
     if (!inv) throw Object.assign(new Error("not_found"), { statusCode: 404 });
 
     const newStatus = parsed.data.status;
+    if (inv.status === "CANCELLED" && newStatus === "ISSUED") {
+      const creationAudit = await tx.auditLog.findFirst({
+        where: { entityType: "Invoice", entityId: inv.id, action: "invoice.created" },
+        orderBy: { createdAt: "asc" },
+        select: { metadata: true }
+      });
+      const emptyReturnInvoiceCount = await tx.emptyReturnInvoice.count({
+        where: { invoiceId: inv.id }
+      });
+      if (creationAudit?.metadata?.source !== "MANUAL_EXCEL" ||
+          inv.trips.length ||
+          emptyReturnInvoiceCount) {
+        throw Object.assign(new Error("invoice_restore_unavailable"), {
+          statusCode: 409,
+          publicCode: "invoice_restore_unavailable"
+        });
+      }
+    }
+
     const invUpdated = await tx.invoice.update({
       where: { id: inv.id },
       data: { status: newStatus },
@@ -3131,11 +3150,50 @@ router.patch("/invoices/:id/status", requireAdmin, async (req, res) => {
         data: { billingStatus: "INVOICED" }
       });
     }
+    if (inv.status === "CANCELLED" && newStatus === "ISSUED") {
+      await writeAudit(tx, req, "invoice.restored", "Invoice", inv.id, {
+        invoiceNumber: inv.invoiceNumber
+      });
+    }
 
     return invUpdated;
   });
 
   res.json(mapInvoice(updated));
+});
+
+router.delete("/invoices/:id", requireAdmin, async (req, res) => {
+  await prisma.$transaction(async tx => {
+    const invoice = await tx.invoice.findUnique({
+      where: { id: req.params.id },
+      include: { customer: { select: { name: true } } }
+    });
+    if (!invoice) {
+      throw Object.assign(new Error("invoice_not_found"), { statusCode: 404, publicCode: "invoice_not_found" });
+    }
+    if (invoice.status !== "ISSUED") {
+      throw Object.assign(new Error("invoice_delete_unavailable"), {
+        statusCode: 409,
+        publicCode: "invoice_delete_unavailable"
+      });
+    }
+
+    await writeAudit(tx, req, "invoice.deleted", "Invoice", invoice.id, {
+      invoiceNumber: invoice.invoiceNumber,
+      customerName: invoice.customer.name,
+      totalAmount: invoice.totalAmount.toString()
+    });
+    await tx.trip.updateMany({
+      where: { invoiceId: invoice.id },
+      data: { billingStatus: "UNBILLED", invoiceId: null }
+    });
+    await tx.emptyReturnInvoice.updateMany({
+      where: { invoiceId: invoice.id },
+      data: { invoiceId: null }
+    });
+    await tx.invoice.delete({ where: { id: invoice.id } });
+  });
+  res.json({ id: req.params.id });
 });
 
 router.post("/trip-expenses", async (req, res) => {

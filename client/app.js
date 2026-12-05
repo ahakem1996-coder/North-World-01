@@ -455,6 +455,7 @@ const TRANSLATIONS = Object.freeze({
   "تحقق من الرقم المرجعي والحقول المدخلة.": "Check the booking reference and entered fields.",
   "حفظ الموعد وملف PDF": "Save Appointment and PDF",
   "إلغاء": "Cancel",
+  "استعادة": "Restore",
   "سجل مواعيد فسح المرفوعة": "Uploaded Fasah Appointments",
   "تفاصيل الحجز والمركبة والسائق ومعلومات الدخول والخروج.": "Booking, vehicle, driver, entry, and exit details.",
   "تم استخراج البيانات؛ راجعها ثم احفظ السجل.": "Data extracted. Review it and save the record.",
@@ -1975,6 +1976,8 @@ const API_ERRORS = {
   invalid_domestic_trip_input: "تحقق من بيانات رحلة النقل خارج الميناء.",
   invalid_manual_invoice_input: "تحقق من بيانات الفاتورة اليدوية.",
   invoice_number_exists: "رقم الفاتورة مسجل مسبقاً. أدخل رقماً مختلفاً أو اترك الحقل فارغاً لإنشاء رقم تلقائي.",
+  invoice_delete_unavailable: "لا يمكن حذف فاتورة مسددة أو ملغاة.",
+  invoice_restore_unavailable: "لا يمكن استعادة هذه الفاتورة لأن ارتباطاتها بالرحلات لا يمكن استرجاعها بأمان.",
   invoice_amount_too_large: "إجمالي الفاتورة يتجاوز الحد المسموح به.",
   supplier_company_details_missing: "أكمل اسم الشركة والرقم الضريبي في معلومات الشركات لإنشاء رمز الفاتورة.",
   domestic_trip_unavailable: "لا يمكن تعديل أو حذف الرحلة بعد بدء تنفيذها أو إصدار فاتورة أو تسجيل مصروفات.",
@@ -5784,6 +5787,10 @@ function renderInvoices(query = "") {
       ${inv.status === "ISSUED" ? `
         <button class="button button-green button-small" data-action="invoice-paid" data-id="${escapeHtml(inv.id)}">✓ ${translateText("تسجيل سداد")}</button>
         <button class="button button-danger button-small" data-action="invoice-cancel" data-id="${escapeHtml(inv.id)}">✕ ${translateText("إلغاء")}</button>
+        <button class="button button-danger button-small" data-action="invoice-delete" data-id="${escapeHtml(inv.id)}">🗑 ${translateText("حذف")}</button>
+      ` : ""}
+      ${inv.status === "CANCELLED" ? `
+        <button class="button button-green button-small" data-action="invoice-restore" data-id="${escapeHtml(inv.id)}">${translateText("استعادة")}</button>
       ` : ""}
     `;
 
@@ -5801,6 +5808,33 @@ function renderInvoices(query = "") {
       </tr>
     `;
   }).join("");
+}
+
+async function deleteInvoice(id) {
+  const invoice = (state.invoices || []).find(item => item.id === id);
+  if (!invoice || invoice.status !== "ISSUED") return;
+  const confirmation = language === "en"
+    ? `Delete invoice ${invoice.invoiceNumber}? Its linked trips and empty-return invoices will become unbilled. This cannot be undone.`
+    : `هل تريد حذف الفاتورة ${invoice.invoiceNumber}؟ ستعود الرحلات وفواتير إعادة الفارغ المرتبطة إلى غير مفوترة. لا يمكن التراجع عن هذا الإجراء.`;
+  if (!window.confirm(confirmation)) return;
+
+  try {
+    await apiRequest(`/api/invoices/${encodeURIComponent(id)}`, { method: "DELETE" });
+    await refreshServerState();
+    showToast("تم حذف الفاتورة الصادرة.");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function restoreInvoice(id) {
+  const invoice = (state.invoices || []).find(item => item.id === id);
+  if (!invoice || invoice.status !== "CANCELLED") return;
+  const confirmation = language === "en"
+    ? `Restore invoice ${invoice.invoiceNumber} to issued status?`
+    : `هل تريد استعادة الفاتورة ${invoice.invoiceNumber} إلى حالة «صادرة»؟`;
+  if (!window.confirm(confirmation)) return;
+  await updateInvoiceStatus(id, "ISSUED");
 }
 
 function openInvoiceWizard(mode) {
@@ -6429,7 +6463,11 @@ async function updateInvoiceStatus(invoiceId, newStatus) {
       body: { status: newStatus }
     });
     await refreshServerState();
-    showToast(newStatus === "PAID" ? "تم تسجيل سداد الفاتورة بنجاح." : "تم تحديث حالة الفاتورة.");
+    showToast(newStatus === "PAID"
+      ? "تم تسجيل سداد الفاتورة بنجاح."
+      : newStatus === "ISSUED"
+        ? "تمت استعادة الفاتورة وإعادتها إلى حالة صادرة."
+        : "تم تحديث حالة الفاتورة.");
   } catch (error) {
     showToast(error.message, true);
   }
@@ -6544,6 +6582,8 @@ function init() {
     if (action.dataset.action === "print-invoice") openPrintableInvoice(action.dataset.id);
     if (action.dataset.action === "invoice-paid") updateInvoiceStatus(action.dataset.id, "PAID");
     if (action.dataset.action === "invoice-cancel") updateInvoiceStatus(action.dataset.id, "CANCELLED");
+    if (action.dataset.action === "invoice-delete") deleteInvoice(action.dataset.id);
+    if (action.dataset.action === "invoice-restore") restoreInvoice(action.dataset.id);
   });
   $("#new-transport-dialog").addEventListener("close", () => {
     if (newTransportDialogReturnFocus?.isConnected) newTransportDialogReturnFocus.focus();
