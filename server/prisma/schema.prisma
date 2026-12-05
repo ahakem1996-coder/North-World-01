@@ -473,7 +473,7 @@ model EmptyReturnInvoice {
   appointmentVehiclePlateNumber String?
   appointmentDriverName         String?
   appointmentDriverMobileNumber String?
-  invoiceNumber                String                @unique
+  invoiceNumber                String
   internalInvoiceNumber        String?
   invoiceAppointmentReference  String?
   paymentDate                  DateTime?             @db.Date

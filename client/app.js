@@ -82,6 +82,12 @@ const TRANSLATIONS = Object.freeze({
   "تم حفظ الفاتورة دون ربط رحلة لأن مرجع الموعد مختلف في المستندين.": "The invoice was saved without linking a trip because the appointment references differ between the documents.",
   "تم تحديث ربط الرحلة.": "Trip link updated.",
   "تعذر العثور على سجل إعادة الفارغ.": "Could not find the empty return record.",
+  "لا يمكن تعديل أو حذف فاتورة إعادة الفارغ بعد فوترة الرحلة.": "An empty-return invoice cannot be edited or deleted after its trip has been invoiced.",
+  "تم تحديث فاتورة إعادة الفارغ.": "Empty-return invoice updated.",
+  "هل تريد حذف فاتورة إعادة الفارغ رقم ": "Delete empty-return invoice number ",
+  "تم حذف فاتورة إعادة الفارغ ومرفقاتها.": "Empty-return invoice and its attachments deleted.",
+  "حفظ تعديلات الفاتورة": "Save Invoice Changes",
+  "إلغاء التعديل": "Cancel Edit",
   "أدخل ملفي PDF المطلوبين.": "Select both required PDF files.",
   "تم حفظ الفاتورة دون ربط رحلة لأن المرجع أو الحاوية لا يتطابقان بين المستندين.": "Invoice saved without linking a trip because the appointment reference or container differs between documents.",
   "استعلام عن فسح": "Look Up Clearance",
@@ -681,7 +687,7 @@ const TRANSLATIONS = Object.freeze({
   "تكلفة فاتورة الفسح": "Clearance Invoice Cost",
   "الأجرة وتكلفة الفسح (ريال)": "Freight and Clearance Cost (SAR)",
   "رقم فاتورة إعادة الفارغ": "Empty Return Invoice Number",
-  "إجمالي فاتورة إعادة الفارغ (ريال)": "Empty Return Invoice Total (SAR)",
+  "تكلفة فاتورة إعادة الفارغ قبل الضريبة (ريال)": "Empty Return Invoice Cost Before VAT (SAR)",
   "تكلفة فاتورة إعادة الفارغ": "Empty Return Invoice Cost",
   "فاتورة إعادة الفارغ": "Empty Return Invoice",
   "حتى 4 مستندات بالإضافة إلى فاتورة الفسح، وبإجمالي 8 MB (الملف الواحد حتى 5 MB).": "Up to 4 clearance documents plus the clearance invoice, 8 MB combined (up to 5 MB per file).",
@@ -1211,6 +1217,7 @@ let invoiceWizardMode = "trips";
 let manualInvoiceItems = [];
 let latestFasahPdfExtraction = null;
 let emptyReturnPdfPreviewIdentity = "";
+let editingEmptyReturnInvoiceId = null;
 let emptyReturnAutoCustomerId = "";
 let emptyReturnAutoDriverName = "";
 let toastTimer;
@@ -2757,8 +2764,91 @@ function renderEmptyReturnInvoices() {
       <td>${escapeHtml(invoice.customerName || "—")}<br><small>${tripLabel}</small></td>
       <td>${renderAttachmentLinks(invoice.attachments, "مرفقات إعادة الفارغ") || "—"}</td>
       <td><div class="row-actions"><select class="empty-return-link-select" data-id="${escapeHtml(invoice.id)}" ${isBilled ? "disabled" : ""} aria-label="${translateText("ربط الرحلة")} ${escapeHtml(invoice.invoiceNumber)}"><option value="">${translateText("غير مرتبطة")}</option>${currentTripOption}${options}</select><button class="edit-account-button" type="button" data-action="link-empty-return-trip" data-id="${escapeHtml(invoice.id)}" ${isBilled ? "disabled" : ""}>${translateText("حفظ الربط")}</button></div></td>
+      <td><div class="row-actions"><button class="edit-account-button" type="button" data-action="edit-empty-return-invoice" data-id="${escapeHtml(invoice.id)}" ${isBilled ? `disabled title="${translateText("لا يمكن تعديل أو حذف فاتورة إعادة الفارغ بعد فوترة الرحلة.")}"` : ""}>${translateText("تعديل")}</button><button class="delete-button" type="button" data-action="delete-empty-return-invoice" data-id="${escapeHtml(invoice.id)}" ${isBilled ? `disabled title="${translateText("لا يمكن تعديل أو حذف فاتورة إعادة الفارغ بعد فوترة الرحلة.")}"` : ""}>${translateText("حذف")}</button></div></td>
     </tr>`;
-  }).join("") : `<tr><td colspan="7" class="empty-row">${translateText("لا توجد مواعيد وفواتير إعادة فارغ محفوظة.")}</td></tr>`;
+  }).join("") : `<tr><td colspan="8" class="empty-row">${translateText("لا توجد مواعيد وفواتير إعادة فارغ محفوظة.")}</td></tr>`;
+}
+
+function beginEmptyReturnInvoiceEdit(id) {
+  const invoice = (state.emptyReturnInvoices || []).find(item => item.id === id);
+  if (!invoice) return showToast("تعذر العثور على سجل إعادة الفارغ.", true);
+  if (invoice.tripInvoiceNumber) {
+    return showToast("لا يمكن تعديل أو حذف فاتورة إعادة الفارغ بعد فوترة الرحلة.", true);
+  }
+
+  editingEmptyReturnInvoiceId = invoice.id;
+  const form = $("#empty-return-review-form");
+  populateEmptyReturnCustomerOptions();
+  const values = {
+    appointmentReferenceNumber: invoice.appointmentReferenceNumber,
+    appointmentContainerNumber: invoice.appointmentContainerNumber,
+    appointmentDate: invoice.appointmentDate,
+    appointmentTime: invoice.appointmentTime,
+    appointmentPortName: invoice.appointmentPortName,
+    appointmentZoneGateName: invoice.appointmentZoneGateName,
+    appointmentVehiclePlateNumber: invoice.appointmentVehiclePlateNumber,
+    appointmentDriverName: invoice.appointmentDriverName,
+    appointmentDriverMobileNumber: invoice.appointmentDriverMobileNumber,
+    customerId: invoice.customerId,
+    invoiceNumber: invoice.invoiceNumber,
+    internalInvoiceNumber: invoice.internalInvoiceNumber,
+    invoiceAppointmentReference: invoice.invoiceAppointmentReference,
+    invoiceContainerNumber: invoice.invoiceContainerNumber,
+    paymentDate: invoice.paymentDate,
+    paymentDeadline: invoice.paymentDeadline,
+    invoiceCostAmount: invoice.invoiceSubtotal,
+    tripId: invoice.tripId
+  };
+  for (const [name, value] of Object.entries(values)) {
+    const input = form.elements.namedItem(name);
+    if (input) input.value = value || "";
+  }
+  populateEmptyReturnTripOptions(
+    invoice.invoiceContainerNumber,
+    invoice.tripId,
+    emptyReturnContainersMatch(values),
+    invoice.customerId
+  );
+  $("#empty-return-pdf-form").classList.add("hidden");
+  $("#empty-return-pdf-message").classList.add("hidden");
+  $("#empty-return-save-button").textContent = translateText("حفظ تعديلات الفاتورة");
+  $("#empty-return-cancel-review").textContent = translateText("إلغاء التعديل");
+  form.classList.remove("hidden");
+  updateEmptyReturnMismatchNotice();
+  form.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function cancelEmptyReturnReview() {
+  const wasEditing = Boolean(editingEmptyReturnInvoiceId);
+  editingEmptyReturnInvoiceId = null;
+  if (!wasEditing) $("#empty-return-pdf-form").reset();
+  $("#empty-return-review-form").reset();
+  $("#empty-return-review-form").classList.add("hidden");
+  $("#empty-return-pdf-form").classList.remove("hidden");
+  $("#empty-return-mismatch").classList.add("hidden");
+  $("#empty-return-pdf-message").classList.add("hidden");
+  $("#empty-return-save-button").textContent = translateText("حفظ الموعد والفاتورة");
+  $("#empty-return-cancel-review").textContent = translateText("إلغاء المراجعة");
+  emptyReturnPdfPreviewIdentity = "";
+  emptyReturnAutoCustomerId = "";
+  emptyReturnAutoDriverName = "";
+}
+
+function getEmptyReturnReviewValues() {
+  const values = Object.fromEntries(new FormData($("#empty-return-review-form")).entries());
+  if (!emptyReturnContainersMatch(values)) {
+    showToast("يجب أن يتطابق رقم الحاوية في فاتورة إعادة الفارغ مع رقم الحاوية في تذكرة الموعد قبل الحفظ أو الربط.", true);
+    return null;
+  }
+  if (values.appointmentDriverMobileNumber) {
+    const phone = normalizePhoneNumber(values.appointmentDriverMobileNumber);
+    if (!/^9665\d{8}$/.test(phone)) {
+      showToast("أدخل رقم جوال سعودي صحيحاً بصيغة 9665xxxxxxxx.", true);
+      return null;
+    }
+    values.appointmentDriverMobileNumber = phone;
+  }
+  return values;
 }
 
 async function handleEmptyReturnPdfPreview(event) {
@@ -2816,6 +2906,7 @@ async function handleEmptyReturnPdfPreview(event) {
 
 async function handleEmptyReturnSave(event) {
   event.preventDefault();
+  if (editingEmptyReturnInvoiceId) return handleEmptyReturnInvoiceUpdate();
   const appointmentFile = $("#empty-return-appointment-file").files?.[0];
   const invoiceFile = $("#empty-return-invoice-file").files?.[0];
   if (!appointmentFile || !invoiceFile) return showToast("أدخل ملفي PDF المطلوبين.", true);
@@ -2825,15 +2916,8 @@ async function handleEmptyReturnSave(event) {
     return showToast("أعد استخراج البيانات بعد تغيير ملفات PDF.", true);
   }
   const form = event.currentTarget;
-  const values = Object.fromEntries(new FormData(form).entries());
-  if (!emptyReturnContainersMatch(values)) {
-    return showToast("يجب أن يتطابق رقم الحاوية في فاتورة إعادة الفارغ مع رقم الحاوية في تذكرة الموعد قبل الحفظ أو الربط.", true);
-  }
-  if (values.appointmentDriverMobileNumber) {
-    const phone = normalizePhoneNumber(values.appointmentDriverMobileNumber);
-    if (!/^9665\d{8}$/.test(phone)) return showToast("أدخل رقم جوال سعودي صحيحاً بصيغة 9665xxxxxxxx.", true);
-    values.appointmentDriverMobileNumber = phone;
-  }
+  const values = getEmptyReturnReviewValues();
+  if (!values) return;
   const button = $("#empty-return-save-button");
   button.disabled = true;
   try {
@@ -2873,6 +2957,27 @@ async function handleEmptyReturnSave(event) {
   }
 }
 
+async function handleEmptyReturnInvoiceUpdate() {
+  const id = editingEmptyReturnInvoiceId;
+  const values = getEmptyReturnReviewValues();
+  if (!id || !values) return;
+  const button = $("#empty-return-save-button");
+  button.disabled = true;
+  try {
+    await apiRequest(`/api/empty-return-invoices/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: values
+    });
+    cancelEmptyReturnReview();
+    await refreshServerState();
+    showToast("تم تحديث فاتورة إعادة الفارغ.");
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function linkEmptyReturnTrip(id) {
   const invoice = (state.emptyReturnInvoices || []).find(item => item.id === id);
   const select = $$(".empty-return-link-select").find(item => item.dataset.id === id);
@@ -2884,6 +2989,26 @@ async function linkEmptyReturnTrip(id) {
     });
     await refreshServerState();
     showToast("تم تحديث ربط الرحلة.");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function deleteEmptyReturnInvoice(id) {
+  const invoice = (state.emptyReturnInvoices || []).find(item => item.id === id);
+  if (!invoice) return showToast("تعذر العثور على سجل إعادة الفارغ.", true);
+  if (invoice.tripInvoiceNumber) {
+    return showToast("لا يمكن تعديل أو حذف فاتورة إعادة الفارغ بعد فوترة الرحلة.", true);
+  }
+  if (!window.confirm(
+    `${translateText("هل تريد حذف فاتورة إعادة الفارغ رقم ")}${invoice.invoiceNumber}${translateText("؟ لا يمكن التراجع عن هذا الإجراء.")}`
+  )) return;
+
+  try {
+    await apiRequest(`/api/empty-return-invoices/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (editingEmptyReturnInvoiceId === id) cancelEmptyReturnReview();
+    await refreshServerState();
+    showToast("تم حذف فاتورة إعادة الفارغ ومرفقاتها.");
   } catch (error) {
     showToast(error.message, true);
   }
@@ -5771,7 +5896,7 @@ function renderUnbilledTripsForCustomer(customerName) {
 
     return `
       <tr>
-        <td><input type="checkbox" class="trip-invoice-check" value="${escapeHtml(trip.tripId)}" data-rate="${rateVal}" data-clearance-cost="${clearanceCost}" data-empty-return-invoice-total-cents="${registeredEmptyReturnTotalCents}" data-empty-return-invoice-amounts-cents="${registeredEmptyReturnAmountsCents.join(",")}" data-empty-return-invoice-count="${registeredEmptyReturnInvoices.length}" checked></td>
+        <td><input type="checkbox" class="trip-invoice-check" value="${escapeHtml(trip.tripId)}" data-rate="${rateVal}" data-clearance-cost="${clearanceCost}" data-empty-return-invoice-cost-cents="${registeredEmptyReturnTotalCents}" data-empty-return-invoice-amounts-cents="${registeredEmptyReturnAmountsCents.join(",")}" data-empty-return-invoice-count="${registeredEmptyReturnInvoices.length}" checked></td>
         <td>${formatDate(trip.issuedAt)}</td>
         <td><span class="status-pill ${trip.tripType === "DOMESTIC" ? "status-domestic" : "status-port"}">${translateText(tripTypeLabel)}</span></td>
         <td>${escapeHtml(refNumber)}</td>
@@ -5784,7 +5909,7 @@ function renderUnbilledTripsForCustomer(customerName) {
           : "—"}</td>
         <td>${canAddEmptyReturnInvoice ? registeredEmptyReturnInvoices.length
           ? `<strong>${formatCurrency(registeredEmptyReturnTotal)}</strong>`
-          : `<input class="empty-return-invoice-amount" type="number" min="0.01" step="0.01" inputmode="decimal" aria-label="${translateText("إجمالي فاتورة إعادة الفارغ (ريال)")} - ${escapeHtml(cargoLabel)}">`
+          : `<input class="empty-return-invoice-amount" type="number" min="0.01" step="0.01" inputmode="decimal" aria-label="${translateText("تكلفة فاتورة إعادة الفارغ قبل الضريبة (ريال)")} - ${escapeHtml(cargoLabel)}">`
           : "—"}</td>
       </tr>
     `;
@@ -5793,9 +5918,9 @@ function renderUnbilledTripsForCustomer(customerName) {
   calculateInvoiceWizardTotals();
 }
 
-function emptyReturnInvoiceAmountCents(checkbox) {
+function emptyReturnInvoiceCostCents(checkbox) {
   if (Number(checkbox.dataset.emptyReturnInvoiceCount || 0) > 0) {
-    return Number(checkbox.dataset.emptyReturnInvoiceTotalCents || 0);
+    return Number(checkbox.dataset.emptyReturnInvoiceCostCents || 0);
   }
   const amountInput = checkbox.closest("tr").querySelector(".empty-return-invoice-amount");
   return Math.round(Number(amountInput?.value || 0) * 100);
@@ -5807,7 +5932,7 @@ function emptyReturnInvoiceTaxCents(checkbox, taxRate) {
       .filter(Boolean)
       .reduce((sum, amountCents) => sum + Math.round(Number(amountCents) * taxRate / 100), 0);
   }
-  return Math.round(emptyReturnInvoiceAmountCents(checkbox) * taxRate / 100);
+  return Math.round(emptyReturnInvoiceCostCents(checkbox) * taxRate / 100);
 }
 
 function calculateInvoiceWizardTotals() {
@@ -5819,7 +5944,7 @@ function calculateInvoiceWizardTotals() {
     : checkedTrips.reduce((sum, checkbox) =>
       sum + Math.round(Number(checkbox.dataset.rate || 0) * 100) +
         Math.round(Number(checkbox.dataset.clearanceCost || 0) * 100) +
-        emptyReturnInvoiceAmountCents(checkbox), 0);
+        emptyReturnInvoiceCostCents(checkbox), 0);
   const subtotal = subtotalCents / 100;
   const taxRateValue = $("#invoice-wizard-tax-rate")?.value.trim();
   const taxRate = taxRateValue === "" ? 15 : Number(taxRateValue);
