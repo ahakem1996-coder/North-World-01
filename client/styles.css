@@ -1201,11 +1201,34 @@ html[dir="ltr"] .inv-table th {
   border: 1px solid #cbd5e1;
   padding: 7px;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .statement-table th {
   background: #17324d;
   color: #fff;
+}
+
+.statement-section-title {
+  margin: 20px 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid #17324d;
+  color: #17324d;
+  font-size: 15px;
+}
+
+.statement-section-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0 16px;
+  padding: 8px 10px;
+  background: #f4f7fb;
+  border: 1px solid #dbe3ec;
+}
+
+.statement-section-total strong {
+  text-align: left;
 }
 
 .statement-number {
@@ -1412,6 +1435,15 @@ html[dir="ltr"] .inv-table th {
     display: table-header-group;
   }
   .inv-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .statement-table thead {
+    display: table-header-group;
+  }
+  .statement-table tr,
+  .statement-section-title,
+  .statement-section-total {
     break-inside: avoid;
     page-break-inside: avoid;
   }

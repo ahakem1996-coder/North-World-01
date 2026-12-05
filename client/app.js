@@ -387,6 +387,7 @@ const TRANSLATIONS = Object.freeze({
   "تم حذف موعد فسح وملف PDF المرتبط به.": "Fasah appointment and its associated PDF deleted.",
   "الإجراءات": "Actions",
   "تصدير الفسح إلى Excel": "Export clearances to Excel",
+  "كشف الرحلات وتفاصيل تكاليف فواتير الفسح وإعادة الفارغ.": "Detailed trips and clearance and empty-return invoice costs statement.",
   "إضافة بيانات الفسح": "Add clearance data",
   "تعديل بيانات الفسح": "Edit clearance data",
   "حفظ تعديلات الفسح": "Save clearance changes",
@@ -4286,9 +4287,10 @@ function renderDetailedStatement(docs = filteredDocs()) {
   const area = $("#detailed-statement-area");
   if (!area) return;
 
+  const clearanceInvoices = docs.filter(doc => Number(doc.clearanceInvoiceCost || 0) > 0);
+  const emptyReturnInvoices = filteredEmptyReturnInvoices();
   const rows = docs.map((doc, index) => {
     const truck = truckForTrip(doc);
-    const clearance = clearanceById(doc.clearanceId);
     const amount = Number(doc.clientRate || 0);
     const vat = Number((amount * 0.15).toFixed(2));
     return `
@@ -4305,9 +4307,52 @@ function renderDetailedStatement(docs = filteredDocs()) {
       </tr>`;
   }).join("");
 
+  const clearanceRows = clearanceInvoices.map((doc, index) => {
+    const truck = truckForTrip(doc);
+    const amount = Number(doc.clearanceInvoiceCost || 0);
+    return `
+      <tr>
+        <td>${index + 1}</td>
+        <td>${formatDate(doc.clearanceDate || doc.issuedAt)}</td>
+        <td>${escapeHtml(doc.customerName || "—")}</td>
+        <td>${escapeHtml(doc.declarationNumber || "—")}</td>
+        <td>${escapeHtml(doc.containerNumber || "—")}</td>
+        <td>${escapeHtml(truck?.plateNumber || "—")}</td>
+        <td class="statement-number">${amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+      </tr>`;
+  }).join("");
+  const clearanceSubtotalCents = clearanceInvoices.reduce((sum, doc) =>
+    sum + Math.round(Number(doc.clearanceInvoiceCost || 0) * 100), 0);
+
+  const emptyReturnRows = emptyReturnInvoices.map((invoice, index) => {
+    const trip = state.docs.find(doc => doc.tripId === invoice.tripId);
+    const linkedRecord = trip?.declarationNumber || trip?.documentNumber || "غير مرتبطة برحلة";
+    return `
+      <tr>
+        <td>${index + 1}</td>
+        <td>${formatDate(invoice.appointmentDate || invoice.createdAt)}</td>
+        <td>${escapeHtml(invoice.customerName || "—")}</td>
+        <td>${escapeHtml(invoice.appointmentReferenceNumber || "—")}</td>
+        <td>${escapeHtml(invoice.invoiceNumber || "—")}${invoice.internalInvoiceNumber ? `<br><small>${escapeHtml(invoice.internalInvoiceNumber)}</small>` : ""}</td>
+        <td>${escapeHtml(invoice.invoiceContainerNumber || "—")}</td>
+        <td>${escapeHtml(linkedRecord)}</td>
+        <td class="statement-number">${Number(invoice.invoiceSubtotal || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+        <td class="statement-number">${Number(invoice.invoiceTaxRate || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}%</td>
+        <td class="statement-number">${Number(invoice.invoiceTaxAmount || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+        <td class="statement-number">${Number(invoice.invoiceTotalAmount || 0).toLocaleString("en-US", { minimumFractionDigits: 2 })}</td>
+      </tr>`;
+  }).join("");
+  const emptyReturnSubtotalCents = emptyReturnInvoices.reduce((sum, invoice) =>
+    sum + Math.round(Number(invoice.invoiceSubtotal || 0) * 100), 0);
+  const emptyReturnTaxCents = emptyReturnInvoices.reduce((sum, invoice) =>
+    sum + Math.round(Number(invoice.invoiceTaxAmount || 0) * 100), 0);
+  const emptyReturnTotalCents = emptyReturnInvoices.reduce((sum, invoice) =>
+    sum + Math.round(Number(invoice.invoiceTotalAmount || 0) * 100), 0);
+
   const subtotal = docs.reduce((sum, doc) => sum + Number(doc.clientRate || 0), 0);
   const vat = Number((subtotal * 0.15).toFixed(2));
   const total = subtotal + vat;
+  const reportCustomer = docs[0]?.customerName || emptyReturnInvoices[0]?.customerName || "جميع الشركات";
 
   area.innerHTML = `
     <div class="statement-sheet">
@@ -4316,7 +4361,7 @@ function renderDetailedStatement(docs = filteredDocs()) {
         <div class="statement-meta"><strong>كشف تفصيلي</strong><span>DETAILED STATEMENT</span><small>التاريخ: ${formatDate(dateOnly())}</small></div>
       </div>
       <div class="statement-company">
-        <span>الشركة</span><strong>${escapeHtml(docs[0]?.customerName || "جميع الشركات")}</strong>
+        <span>الشركة</span><strong>${escapeHtml(reportCustomer)}</strong>
       </div>
       <table class="statement-table">
         <thead><tr><th>#</th><th>التاريخ</th><th>رقم الوثيقة / البيان</th><th>السيارة</th><th>الحاوية</th><th>الوجهة</th><th>المبلغ</th><th>الضريبة 15%</th><th>الإجمالي</th></tr></thead>
@@ -4326,6 +4371,21 @@ function renderDetailedStatement(docs = filteredDocs()) {
         <div><span>الإجمالي قبل الضريبة</span><strong>${subtotal.toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</strong></div>
         <div><span>ضريبة القيمة المضافة</span><strong>${vat.toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</strong></div>
         <div class="statement-grand"><span>الإجمالي النهائي</span><strong>${total.toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</strong></div>
+      </div>
+      <h3 class="statement-section-title">تفصيل فواتير الفسح</h3>
+      <table class="statement-table">
+        <thead><tr><th>#</th><th>تاريخ الفسح</th><th>الشركة</th><th>رقم البيان</th><th>الحاوية</th><th>السيارة</th><th>تكلفة الفاتورة قبل الضريبة</th></tr></thead>
+        <tbody>${clearanceRows || '<tr><td colspan="7" class="empty-cell">لا توجد تكاليف فواتير فسح مطابقة للفلاتر</td></tr>'}</tbody>
+      </table>
+      <div class="statement-section-total"><span>إجمالي تكاليف فواتير الفسح قبل الضريبة</span><strong>${(clearanceSubtotalCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</strong></div>
+      <h3 class="statement-section-title">تفصيل فواتير إعادة الفارغ</h3>
+      <table class="statement-table">
+        <thead><tr><th>#</th><th>التاريخ</th><th>الشركة</th><th>مرجع الموعد</th><th>رقم الفاتورة</th><th>الحاوية</th><th>الرحلة المرتبطة</th><th>قبل الضريبة</th><th>نسبة الضريبة</th><th>مبلغ الضريبة</th><th>الإجمالي</th></tr></thead>
+        <tbody>${emptyReturnRows || '<tr><td colspan="11" class="empty-cell">لا توجد فواتير إعادة فارغ مطابقة للفلاتر</td></tr>'}</tbody>
+      </table>
+      <div class="statement-section-total">
+        <span>إجمالي فواتير إعادة الفارغ</span>
+        <strong>قبل الضريبة: ${(emptyReturnSubtotalCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س · الضريبة: ${(emptyReturnTaxCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س · الإجمالي: ${(emptyReturnTotalCents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })} ر.س</strong>
       </div>
       <div class="statement-signatures"><div><span>المحاسب</span></div><div><span>مدير الحسابات</span></div><div><span>الختم والتوقيع</span></div></div>
     </div>`;
