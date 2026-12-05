@@ -1425,3 +1425,18 @@ html[dir="ltr"] .inv-table th {
     page-break-inside: avoid;
   }
 }
+
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.checkbox-field input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--navy);
+}

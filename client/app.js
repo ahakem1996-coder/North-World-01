@@ -49,6 +49,10 @@ const TRANSLATIONS = Object.freeze({
   "مبلغ الضريبة (ريال)": "VAT Amount (SAR)",
   "الإجمالي (ريال)": "Total (SAR)",
   "ربط برحلة غير مفوترة": "Link to an Unbilled Trip",
+  "إجمالي التكلفة قبل الضريبة كما في الفاتورة (ريال)": "Total Cost Before VAT as Shown on Invoice (SAR)",
+  "تكلفة المورد قبل الضريبة": "Supplier Cost Before VAT",
+  "تُدرج تكلفة الفاتورة قبل الضريبة للرحلة المرتبطة تلقائياً كبند في فاتورة العميل.": "The pre-VAT invoice cost is automatically added as a line item to the linked trip's customer invoice.",
+  "تُدرج تكلفة فاتورة المورد قبل الضريبة كبند في فاتورة العميل، ثم تُحسب ضريبة العميل.": "The supplier invoice cost before VAT is added as a line item to the customer invoice, then customer VAT is calculated.",
   "تظهر الرحلات التي تطابق حاوية الفاتورة فقط. عند اختلاف بيانات الموعد والفاتورة، راجع التنبيه واختر الربط يدوياً.": "Only trips matching the invoice container are listed. If appointment and invoice details differ, review the warning and link manually.",
   "حفظ دون ربط برحلة": "Save Without Linking to a Trip",
   "حفظ الموعد والفاتورة": "Save Appointment and Invoice",
@@ -84,6 +88,15 @@ const TRANSLATIONS = Object.freeze({
   "إصدار وثيقة نقل": "Issue Transport Document",
   "إصدار وثيقة": "Issue Document",
   "النقل خارج الميناء": "Outside-Port Transport",
+  "استيراد رحلات من Excel": "Import Trips from Excel",
+  "ارفع ملف .xlsx لإضافة عدة رحلات مع تحديد بيانات الشركة والمسار والتاريخ والشاحنة والسائق لكل صف.": "Upload an .xlsx file to add multiple trips, specifying the customer, route, date, truck, and driver for each row.",
+  "ملف رحلات النقل (.xlsx)": "Transport Trips Excel File (.xlsx)",
+  "حتى 500 رحلة و3 MB. تُحفظ الرحلات كمسودات ما لم تحدد إرسالها للسائقين.": "Up to 500 trips and 3 MB. Trips are saved as drafts unless you choose to send them to drivers.",
+  "إرسال الطلبات للسائقين بعد الاستيراد": "Send requests to drivers after importing",
+  "تنزيل نموذج الرحلات": "Download Trip Template",
+  "استيراد الرحلات": "Import Trips",
+  "تعذر تنزيل نموذج Excel.": "Could not download the Excel template.",
+  "رحلة بنجاح.": "trip(s) successfully.",
   "إدارة النقل خارج الميناء": "Outside-Port Transport Management",
   "اختر نوع عملية النقل": "Choose Transport Type",
   "حدد طريقة النقل التي تريد تسجيلها.": "Select the transport flow you want to start.",
@@ -671,7 +684,6 @@ const TRANSLATIONS = Object.freeze({
   "إجمالي فاتورة إعادة الفارغ (ريال)": "Empty Return Invoice Total (SAR)",
   "تكلفة فاتورة إعادة الفارغ": "Empty Return Invoice Cost",
   "فاتورة إعادة الفارغ": "Empty Return Invoice",
-  "يُدرج إجمالي فاتورة المورد كبند في فاتورة العميل، ثم تُحسب ضريبة العميل.": "The supplier invoice total is added as a line item to the customer invoice, then customer VAT is calculated.",
   "حتى 4 مستندات بالإضافة إلى فاتورة الفسح، وبإجمالي 8 MB (الملف الواحد حتى 5 MB).": "Up to 4 clearance documents plus the clearance invoice, 8 MB combined (up to 5 MB per file).",
   "مستندات وثيقة النقل (PDF أو JPG أو PNG)": "Transport Document Files (PDF, JPG, or PNG)",
   "حتى 4 ملفات، بإجمالي 8 MB (الملف الواحد حتى 5 MB).": "Up to 4 files, 8 MB total (up to 5 MB per file).",
@@ -1963,7 +1975,6 @@ const API_ERRORS = {
   empty_return_invoice_pdf_page_limit: "تتجاوز الفاتورة الحد الأقصى البالغ 20 صفحة للاستخراج.",
   invalid_empty_return_invoice_pdf: "تعذر قراءة فاتورة إعادة الفارغ.",
   invalid_empty_return_invoice: "تحقق من بيانات الفاتورة ومجاميعها.",
-  empty_return_invoice_exists: "رقم فاتورة إعادة الفارغ مسجل مسبقاً.",
   empty_return_invoice_customer_not_found: "اختر شركة مسجلة من شاشة معلومات الشركات.",
   empty_return_invoice_customer_mismatch: "الشركة المختارة لا تطابق الشركة المرتبطة بالرحلة.",
   empty_return_invoice_trip_mismatch: "حاوية الرحلة لا تطابق حاوية الفاتورة، أو أن الرحلة غير متاحة للربط.",
@@ -2021,7 +2032,8 @@ const IMPORT_ROW_ERRORS = {
   invalid_row: "بيانات ناقصة أو غير صحيحة.",
   duplicate_in_file: "تكرار بيانات داخل الملف.",
   already_exists: "مسجل مسبقاً في النظام.",
-  driver_not_found: "رقم هوية السائق غير موجود أو غير نشط."
+  driver_not_found: "رقم جوال السائق غير موجود أو الحساب غير نشط.",
+  truck_not_found: "رقم لوحة الشاحنة غير موجود أو غير متاح."
 };
 
 async function apiRequest(path, options = {}) {
@@ -2741,13 +2753,12 @@ function renderEmptyReturnInvoices() {
       <td>${escapeHtml(invoice.appointmentReferenceNumber)}</td>
       <td>${escapeHtml(invoice.appointmentContainerNumber || "—")}</td>
       <td>${escapeHtml(invoice.invoiceNumber)}${invoice.invoiceAppointmentReference ? `<br><small>${escapeHtml(invoice.invoiceAppointmentReference)}</small>` : ""}</td>
-      <td>${escapeHtml(invoice.invoiceContainerNumber)}</td>
-      <td>${formatCurrency(invoice.invoiceTotalAmount)}</td>
+      <td>${formatCurrency(invoice.invoiceSubtotal)}</td>
       <td>${escapeHtml(invoice.customerName || "—")}<br><small>${tripLabel}</small></td>
       <td>${renderAttachmentLinks(invoice.attachments, "مرفقات إعادة الفارغ") || "—"}</td>
       <td><div class="row-actions"><select class="empty-return-link-select" data-id="${escapeHtml(invoice.id)}" ${isBilled ? "disabled" : ""} aria-label="${translateText("ربط الرحلة")} ${escapeHtml(invoice.invoiceNumber)}"><option value="">${translateText("غير مرتبطة")}</option>${currentTripOption}${options}</select><button class="edit-account-button" type="button" data-action="link-empty-return-trip" data-id="${escapeHtml(invoice.id)}" ${isBilled ? "disabled" : ""}>${translateText("حفظ الربط")}</button></div></td>
     </tr>`;
-  }).join("") : `<tr><td colspan="8" class="empty-row">${translateText("لا توجد مواعيد وفواتير إعادة فارغ محفوظة.")}</td></tr>`;
+  }).join("") : `<tr><td colspan="7" class="empty-row">${translateText("لا توجد مواعيد وفواتير إعادة فارغ محفوظة.")}</td></tr>`;
 }
 
 async function handleEmptyReturnPdfPreview(event) {
@@ -2784,6 +2795,7 @@ async function handleEmptyReturnPdfPreview(event) {
       const input = form.elements.namedItem(name);
       if (input) input.value = value || "";
     }
+    form.elements.namedItem("invoiceCostAmount").value = result.fields.invoiceSubtotal || "";
     emptyReturnAutoDriverName = "";
     updateEmptyReturnDriverFromPhone();
     updateEmptyReturnCustomerFromContainer(true);
@@ -5337,6 +5349,7 @@ function beginDomesticTripEdit(id) {
 
   editingDomesticTripId = trip.tripId;
   $("#domestic-form-wrap").classList.remove("hidden");
+  $("#domestic-trip-import-section").classList.add("hidden");
   $("#domestic-form-title").textContent = translateText("تعديل رحلة النقل خارج الميناء");
   const isDraft = trip.requestStatus === "DRAFT";
   $("#domestic-submit-button").textContent = translateText(isDraft
@@ -5359,6 +5372,7 @@ function cancelDomesticTripEdit() {
   editingDomesticTripId = null;
   $("#domestic-trip-form").reset();
   $("#domestic-form-wrap").classList.add("hidden");
+  $("#domestic-trip-import-section").classList.remove("hidden");
   $("#domestic-form-title").textContent = translateText("بيانات الرحلة خارج الميناء");
   $("#domestic-submit-button").textContent = translateText("حفظ وإرسال الطلب للسائق");
   $("#domestic-submit-button").value = "true";
@@ -5450,6 +5464,44 @@ async function handleDomesticTripSubmit(event) {
     switchView("domestic");
   } catch (error) {
     showToast(error.message, true);
+  }
+}
+
+async function importDomesticTrips() {
+  const input = $("#domestic-trip-import-file");
+  const file = input.files?.[0];
+  if (!file) return showToast("اختر ملف Excel بصيغة .xlsx.", true);
+  if (!file.name.toLowerCase().endsWith(".xlsx")) {
+    input.value = "";
+    return showToast("اختر ملف Excel بصيغة .xlsx.", true);
+  }
+  if (file.size > 3 * 1024 * 1024) {
+    input.value = "";
+    return showToast("حجم ملف Excel يجب ألا يتجاوز 3 MB.", true);
+  }
+
+  const button = $("#import-domestic-trips-button");
+  button.disabled = true;
+  try {
+    showToast("جارٍ استيراد البيانات...");
+    const data = await readFileAsBase64(file);
+    const result = await apiRequest("/api/trips/domestic/import", {
+      method: "POST",
+      body: {
+        fileName: file.name,
+        data,
+        sendToDriver: $("#domestic-trip-import-send").checked
+      }
+    });
+    await refreshServerState();
+    renderDomesticTrips($("#domestic-filter").value);
+    input.value = "";
+    $("#domestic-trip-import-send").checked = false;
+    showToast(`${translateText("تم استيراد ")}${result.imported} ${translateText("رحلة بنجاح.")}`);
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -5711,7 +5763,7 @@ function renderUnbilledTripsForCustomer(customerName) {
       invoice.tripId === trip.tripId && !invoice.tripInvoiceNumber
     );
     const registeredEmptyReturnAmountsCents = registeredEmptyReturnInvoices.map(invoice =>
-      Math.round(Number(invoice.invoiceTotalAmount || 0) * 100)
+      Math.round(Number(invoice.invoiceSubtotal || 0) * 100)
     );
     const registeredEmptyReturnTotalCents = registeredEmptyReturnAmountsCents.reduce((sum, amount) => sum + amount, 0);
     const registeredEmptyReturnTotal = registeredEmptyReturnTotalCents / 100;
@@ -6518,6 +6570,8 @@ function init() {
   });
   $("#cancel-domestic-button")?.addEventListener("click", cancelDomesticTripEdit);
   $("#domestic-trip-form")?.addEventListener("submit", handleDomesticTripSubmit);
+  $("#download-domestic-trip-template")?.addEventListener("click", () => downloadImportTemplate("domestic-trips"));
+  $("#import-domestic-trips-button")?.addEventListener("click", importDomesticTrips);
   $("#domestic-filter")?.addEventListener("input", event => renderDomesticTrips(event.target.value));
   $("#domestic-driver")?.addEventListener("change", () => syncDomesticTruckDriver("driver"));
   $("#domestic-truck")?.addEventListener("change", () => syncDomesticTruckDriver("truck"));

@@ -268,15 +268,15 @@
               <label class="field">رقم الحاوية في الفاتورة<input name="invoiceContainerNumber" required maxlength="32"></label>
               <label class="field">تاريخ السداد<input name="paymentDate" type="date"></label>
               <label class="field">آخر موعد للسداد<input name="paymentDeadline" type="date"></label>
-              <label class="field">إجمالي التكلفة كما في الفاتورة (ريال)<input name="invoiceTotalAmount" type="number" min="0.01" step="0.01" readonly required></label>
+              <label class="field">إجمالي التكلفة قبل الضريبة كما في الفاتورة (ريال)<input name="invoiceCostAmount" type="number" min="0.01" step="0.01" readonly required></label>
               <div id="empty-return-mismatch" class="search-hint full-field hidden" role="alert"></div>
               <label class="field full-field">ربط برحلة غير مفوترة<select name="tripId" id="empty-return-trip-select"><option value="">حفظ دون ربط برحلة</option></select><small class="file-hint">تظهر الرحلات التي تطابق حاوية الفاتورة فقط. عند اختلاف بيانات الموعد والفاتورة، راجع التنبيه واختر الربط يدوياً.</small></label>
               <div class="inline-form-actions full-field"><button id="empty-return-save-button" class="button button-primary" type="submit">حفظ الموعد والفاتورة</button><button id="empty-return-cancel-review" class="button button-light" type="button">إلغاء المراجعة</button></div>
             </form>
           </section>
           <section class="panel">
-            <div class="panel-heading"><div><h2>سجل مواعيد وفواتير إعادة الفارغ</h2><p>الفواتير المرتبطة برحلة غير مفوترة تُدرج تلقائياً كبند في فاتورة العميل.</p></div><span id="empty-return-count" class="record-count">0</span></div>
-            <div class="table-scroll"><table class="expense-table"><thead><tr><th>مرجع الموعد</th><th>حاوية الموعد</th><th>رقم الفاتورة / المرجع</th><th>حاوية الفاتورة</th><th>إجمالي فاتورة المورد</th><th>العميل / الرحلة</th><th>المرفقات</th><th>ربط الرحلة</th></tr></thead><tbody id="empty-return-rows"></tbody></table></div>
+            <div class="panel-heading"><div><h2>سجل مواعيد وفواتير إعادة الفارغ</h2><p>تُدرج تكلفة الفاتورة قبل الضريبة للرحلة المرتبطة تلقائياً كبند في فاتورة العميل.</p></div><span id="empty-return-count" class="record-count">0</span></div>
+            <div class="table-scroll"><table class="expense-table"><thead><tr><th>مرجع الموعد</th><th>رقم الحاوية</th><th>رقم الفاتورة / المرجع</th><th>تكلفة المورد قبل الضريبة</th><th>العميل / الرحلة</th><th>المرفقات</th><th>ربط الرحلة</th></tr></thead><tbody id="empty-return-rows"></tbody></table></div>
           </section>
         </section>
 
@@ -322,6 +322,14 @@
           </div>
 
           <div id="domestic-form-wrap" class="panel inline-form-wrap hidden">
+            <section id="domestic-trip-import-section" class="fasah-appointment-import domestic-trip-import">
+              <div class="panel-heading"><div><h2>استيراد رحلات من Excel</h2><p>ارفع ملف .xlsx لإضافة عدة رحلات مع تحديد بيانات الشركة والمسار والتاريخ والشاحنة والسائق لكل صف.</p></div></div>
+              <div class="inline-form">
+                <label class="field full-field">ملف رحلات النقل (.xlsx)<input id="domestic-trip-import-file" class="file-input" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><small class="file-hint">حتى 500 رحلة و3 MB. تُحفظ الرحلات كمسودات ما لم تحدد إرسالها للسائقين.</small></label>
+                <label class="checkbox-field full-field"><input id="domestic-trip-import-send" type="checkbox"> إرسال الطلبات للسائقين بعد الاستيراد</label>
+                <div class="inline-form-actions full-field"><button id="download-domestic-trip-template" class="button button-light" type="button">تنزيل نموذج الرحلات</button><button id="import-domestic-trips-button" class="button button-primary" type="button">استيراد الرحلات</button></div>
+              </div>
+            </section>
             <form id="domestic-trip-form" class="inline-form">
               <div class="form-section-title full-field"><div><h3 id="domestic-form-title">بيانات الرحلة خارج الميناء</h3><p>أدخل بيانات العميل والمسار ثم اختر حفظ الرحلة أو إرسال الطلب للسائق</p></div></div>
               <label class="field">الشركة / العميل<input id="domestic-customer" name="customerName" required placeholder="اسم الشركة" list="customer-list"></label>
@@ -547,7 +555,7 @@
                     </tbody>
                   </table>
                 </div>
-                <p class="search-hint">يُدرج إجمالي فاتورة المورد كبند في فاتورة العميل، ثم تُحسب ضريبة العميل.</p>
+                <p class="search-hint">تُدرج تكلفة فاتورة المورد قبل الضريبة كبند في فاتورة العميل، ثم تُحسب ضريبة العميل.</p>
               </div>
 
               <div id="invoice-manual-mode" class="wizard-trips-section hidden">

@@ -115,7 +115,7 @@ const emptyReturnInvoiceSchema = z.object({
   paymentDate: z.string().date().optional().or(z.literal("")),
   paymentDeadline: z.string().date().optional().or(z.literal("")),
   invoiceContainerNumber: z.string().trim().min(1).max(32),
-  invoiceTotalAmount: z.string().trim().regex(/^\d{1,10}(?:\.\d{1,2})?$/).refine(value => Number(value) > 0),
+  invoiceCostAmount: z.string().trim().regex(/^\d{1,10}(?:\.\d{1,2})?$/).refine(value => Number(value) > 0),
   tripId: z.string().trim().optional().default("")
 });
 const DRIVER_IMPORT_COLUMNS = [
@@ -130,6 +130,14 @@ const TRUCK_IMPORT_COLUMNS = [
   { key: "serialNumber", required: true, headers: ["الرقم التسلسلي", "رقم الهيكل", "serial number", "serialNumber"] },
   { key: "model", required: true, headers: ["الموديل", "model"] },
   { key: "driverNationalId", required: false, headers: ["رقم هوية السائق (اختياري)", "رقم هوية السائق", "driver national id", "driverNationalId"] }
+];
+const DOMESTIC_TRIP_IMPORT_COLUMNS = [
+  { key: "customerName", required: true, headers: ["الشركة / العميل", "اسم الشركة", "customer"] },
+  { key: "origin", required: true, headers: ["موقع التحميل (من)", "موقع التحميل", "origin"] },
+  { key: "destination", required: true, headers: ["وجهة التسليم (إلى)", "وجهة التسليم", "destination"] },
+  { key: "manualDocumentDate", required: true, headers: ["تاريخ الرحلة (YYYY-MM-DD)", "تاريخ الرحلة", "date"] },
+  { key: "truckPlateNumber", required: true, headers: ["رقم لوحة الشاحنة", "رقم اللوحة", "truck plate"] },
+  { key: "driverPhone", required: true, headers: ["جوال السائق (9665xxxxxxxx)", "جوال السائق", "driver mobile"] }
 ];
 const MANUAL_INVOICE_COLUMNS = [
   { key: "rowNumber", required: true, headers: ["#", "الرقم", "no"] },
@@ -156,6 +164,14 @@ const truckImportRowSchema = z.object({
   serialNumber: z.string().trim().min(1).max(64),
   model: z.string().trim().min(1).max(80),
   driverNationalId: z.string().trim().max(32).optional().default("")
+});
+const domesticTripImportRowSchema = z.object({
+  customerName: z.string().trim().min(1).max(160),
+  origin: z.string().trim().min(1).max(240),
+  destination: z.string().trim().min(1).max(240),
+  manualDocumentDate: z.string().date(),
+  truckPlateNumber: z.string().trim().min(1).max(32),
+  driverPhone: saudiMobilePhoneSchema
 });
 const attachmentMetadataSelect = {
   id: true,
@@ -206,6 +222,7 @@ function normalizedImportHeader(value) {
 function importCellText(cell) {
   const value = cell.value;
   if (typeof value === "string" || typeof value === "number") return String(value).trim();
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
   if (value && typeof value === "object" && Array.isArray(value.richText)) {
     return value.richText.map(part => part.text || "").join("").trim();
   }
@@ -844,6 +861,7 @@ router.get("/import-templates/:type", requireAdmin, async (req, res) => {
   const type = req.params.type;
   const columns = type === "drivers" ? DRIVER_IMPORT_COLUMNS
     : type === "trucks" ? TRUCK_IMPORT_COLUMNS
+      : type === "domestic-trips" ? DOMESTIC_TRIP_IMPORT_COLUMNS
       : type === "manual-invoice" ? MANUAL_INVOICE_COLUMNS
       : null;
   if (!columns) return res.status(404).json({ error: "record_not_found" });
@@ -852,12 +870,15 @@ router.get("/import-templates/:type", requireAdmin, async (req, res) => {
   workbook.creator = "North World Transport Management";
   const worksheet = workbook.addWorksheet(type === "drivers" ? "السائقون"
     : type === "trucks" ? "السيارات"
+      : type === "domestic-trips" ? "رحلات النقل"
       : "العمليات");
   worksheet.views = [{ rightToLeft: true }];
   worksheet.columns = columns.map(column => ({
     header: column.headers[0],
     key: column.key,
-    width: type === "manual-invoice"
+    width: type === "domestic-trips"
+      ? ({ customerName: 28, origin: 30, destination: 30, manualDocumentDate: 24, truckPlateNumber: 24, driverPhone: 28 }[column.key] || 24)
+      : type === "manual-invoice"
       ? ({ rowNumber: 8, description: 34, fromTo: 28, unit: 14, quantity: 12, unitPrice: 16, amount: 20, taxRate: 14, taxAmount: 18, totalAmount: 18 }[column.key] || 18)
       : column.key === "description" ? 48 : column.key === "name" ? 28 : 24,
     style: { numFmt: "@" }
@@ -879,7 +900,12 @@ router.get("/import-templates/:type", requireAdmin, async (req, res) => {
   instructions.addRows([
     ["استخدم الورقة الأولى لإدخال البيانات، واترك صف العناوين كما هو."],
     ["ارفع ملف بصيغة .xlsx، والحد الأقصى 500 صف و3 MB."],
-    ...(type === "manual-invoice"
+    ...(type === "domestic-trips"
+      ? [["أدخل كل رحلة في صف مستقل في الورقة الأولى، ولا تعدل عناوين الأعمدة."],
+        ["التاريخ بصيغة YYYY-MM-DD. أدخل رقم لوحة الشاحنة كما هو مسجل في النظام، وجوال السائق بصيغة 9665xxxxxxxx."],
+        ["يجب أن تكون الشاحنة متاحة والسائق نشطاً وله حساب سائق. لا تكرر الشاحنة في أكثر من صف."],
+        ["تُحفظ الرحلات كمسودات ما لم تحدد إرسال الطلبات للسائقين."]]
+      : type === "manual-invoice"
       ? [["أدخل الوصف، والمسار، والوحدة، والكمية، والسعر ونسبة الضريبة كرقم مثل 15. يحسب النظام الإجمالي قبل الضريبة ومبلغ الضريبة والإجمالي."],
         ["عمود # تلقائي؛ اترك أعمدة الإجماليات فارغة واحذف صفوف الأمثلة قبل رفع الملف."],
         ["إذا تكررت رحلة أو خدمة بالوصف والمسار والوحدة والسعر ونسبة الضريبة نفسها، يجمعها النظام في بند واحد ويجمع الكميات تلقائياً."]]
@@ -893,6 +919,92 @@ router.get("/import-templates/:type", requireAdmin, async (req, res) => {
   res.setHeader("Content-Disposition", `attachment; filename="north-world-${type}-template.xlsx"`);
   res.setHeader("Content-Length", buffer.length);
   res.send(buffer);
+});
+
+router.post("/trips/domestic/import", requireAdmin, async (req, res) => {
+  const rows = await loadImportWorkbook(req.body, DOMESTIC_TRIP_IMPORT_COLUMNS, domesticTripImportRowSchema);
+  const fileDuplicates = findDuplicateImportRows(rows, ["truckPlateNumber"]);
+  if (fileDuplicates.length) throw importFailure("import_conflict", 409, fileDuplicates);
+
+  const input = z.object({ sendToDriver: z.boolean().optional().default(false) }).safeParse({
+    sendToDriver: req.body?.sendToDriver
+  });
+  if (!input.success) throw importFailure("invalid_domestic_trip_input", 400);
+
+  await prisma.$transaction(async tx => {
+    const plateNumbers = [...new Set(rows.map(row => row.data.truckPlateNumber))];
+    const trucks = await tx.truck.findMany({
+      where: { plateNumber: { in: plateNumbers }, deletedAt: null },
+      select: { id: true, plateNumber: true, status: true, fleetNumber: true, serialNumber: true, model: true }
+    });
+    const trucksByPlate = new Map(trucks.map(truck => [truck.plateNumber, truck]));
+    const drivers = await tx.driver.findMany({
+      where: {
+        isActive: true,
+        deletedAt: null,
+        user: { is: { role: "DRIVER", isActive: true, deletedAt: null } }
+      },
+      select: { id: true, phone: true }
+    });
+    const requestedPhones = new Set(rows.map(row => row.data.driverPhone));
+    const driversByPhone = new Map(drivers
+      .map(driver => [normalizeSaudiMobilePhone(driver.phone), driver])
+      .filter(([phone]) => requestedPhones.has(phone)));
+    const conflicts = [];
+    for (const row of rows) {
+      const truck = trucksByPlate.get(row.data.truckPlateNumber);
+      if (!truck || truck.status !== "AVAILABLE") {
+        conflicts.push({ row: row.row, code: "truck_not_found" });
+      }
+      if (!driversByPhone.has(row.data.driverPhone)) {
+        conflicts.push({ row: row.row, code: "driver_not_found" });
+      }
+    }
+    if (conflicts.length) throw importFailure("import_conflict", 409, conflicts);
+
+    for (const row of rows) {
+      const truck = trucksByPlate.get(row.data.truckPlateNumber);
+      const driver = driversByPhone.get(row.data.driverPhone);
+      const assigned = await tx.truck.updateMany({
+        where: { id: truck.id, status: "AVAILABLE", deletedAt: null },
+        data: { status: "ASSIGNED", assignedDriverId: driver.id }
+      });
+      if (assigned.count !== 1) {
+        throw importFailure("import_conflict", 409, [{ row: row.row, code: "truck_not_found" }]);
+      }
+      const customer = await tx.customer.upsert({
+        where: { name: row.data.customerName },
+        create: { name: row.data.customerName },
+        update: {}
+      });
+      const created = await tx.trip.create({
+        data: {
+          tripType: "DOMESTIC",
+          operationAt: new Date(`${row.data.manualDocumentDate}T00:00:00.000Z`),
+          originLocation: row.data.origin,
+          deliveryDestination: row.data.destination,
+          billingStatus: "UNBILLED",
+          truckId: truck.id,
+          truckFleetNumber: truck.fleetNumber,
+          truckPlateNumber: truck.plateNumber,
+          truckSerialNumber: truck.serialNumber,
+          truckModel: truck.model,
+          driverId: driver.id,
+          driverRequestSent: input.data.sendToDriver,
+          customerId: customer.id
+        },
+        select: { id: true, customerId: true, truckId: true }
+      });
+      await writeAudit(tx, req, "trip.domestic_imported", "Trip", created.id, {
+        row: row.row,
+        customerId: customer.id,
+        truckId: truck.id,
+        driverId: driver.id
+      });
+    }
+  }, { isolationLevel: "Serializable", timeout: 60_000 });
+
+  res.status(201).json({ imported: rows.length });
 });
 
 router.post("/drivers/import", requireAdmin, async (req, res) => {
@@ -2266,7 +2378,7 @@ router.post("/empty-return-invoices", requireAdmin, async (req, res) => {
   if (!invoiceFields.invoiceSubtotal || !invoiceFields.invoiceTaxAmount ||
       !invoiceFields.invoiceTotalAmount ||
       Math.abs(invoiceSubtotalCents + invoiceTaxAmountCents - invoiceTotalAmountCents) > 1 ||
-      Math.round(Number(parsed.data.invoiceTotalAmount) * 100) !== invoiceTotalAmountCents) {
+      Math.round(Number(parsed.data.invoiceCostAmount) * 100) !== invoiceSubtotalCents) {
     return res.status(400).json({ error: "invalid_empty_return_invoice" });
   }
 
@@ -2277,8 +2389,7 @@ router.post("/empty-return-invoices", requireAdmin, async (req, res) => {
     return res.status(400).json({ error: "invalid_driver_phone" });
   }
 
-  try {
-    const invoice = await prisma.$transaction(async tx => {
+  const invoice = await prisma.$transaction(async tx => {
       const customer = await tx.customer.findUnique({
         where: { id: parsed.data.customerId },
         select: { id: true, name: true }
@@ -2374,17 +2485,8 @@ router.post("/empty-return-invoices", requireAdmin, async (req, res) => {
         tripId: created.tripId
       });
       return created;
-    });
-    res.status(201).json(mapEmptyReturnInvoice(invoice));
-  } catch (error) {
-    if (error?.code === "P2002") {
-      throw Object.assign(new Error("empty_return_invoice_exists"), {
-        statusCode: 409,
-        publicCode: "empty_return_invoice_exists"
-      });
-    }
-    throw error;
-  }
+  });
+  res.status(201).json(mapEmptyReturnInvoice(invoice));
 });
 
 router.patch("/empty-return-invoices/:id/link", requireAdmin, async (req, res) => {
@@ -2627,7 +2729,7 @@ router.post("/invoices", requireAdmin, async (req, res) => {
       ...registeredEmptyReturnInvoices.map(invoice => ({
         tripId: invoice.tripId,
         invoiceNumber: invoice.invoiceNumber,
-        amount: invoice.invoiceTotalAmount.toString()
+        amount: invoice.invoiceSubtotal.toString()
       }))
     ];
     const taxRate = parsed.data.taxRate;
