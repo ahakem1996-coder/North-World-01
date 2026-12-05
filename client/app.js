@@ -1985,6 +1985,7 @@ const API_ERRORS = {
   empty_return_invoice_customer_not_found: "اختر شركة مسجلة من شاشة معلومات الشركات.",
   empty_return_invoice_customer_mismatch: "الشركة المختارة لا تطابق الشركة المرتبطة بالرحلة.",
   empty_return_invoice_trip_mismatch: "حاوية الرحلة لا تطابق حاوية الفاتورة، أو أن الرحلة غير متاحة للربط.",
+  empty_return_invoice_unavailable: "لا يمكن تعديل أو حذف فاتورة إعادة الفارغ بعد فوترة الرحلة.",
   empty_return_invoice_already_registered: "توجد فاتورة إعادة فارغ مسجلة لهذه الرحلة؛ لن تُضاف الفاتورة اليدوية لتجنب التكرار.",
   invalid_transport_document_pdf: "تعذر قراءة ملف PDF لمستند النقل.",
   transport_document_pdf_text_unavailable: "لا يحتوي PDF على نص قابل للقراءة. قد يكون ممسوحاً ضوئياً.",
@@ -6456,6 +6457,8 @@ function init() {
     if (action.dataset.action === "edit-fasah-appointment") beginFasahAppointmentEdit(action.dataset.id);
     if (action.dataset.action === "delete-fasah-appointment") deleteFasahAppointment(action.dataset.id);
     if (action.dataset.action === "link-empty-return-trip") linkEmptyReturnTrip(action.dataset.id);
+    if (action.dataset.action === "edit-empty-return-invoice") beginEmptyReturnInvoiceEdit(action.dataset.id);
+    if (action.dataset.action === "delete-empty-return-invoice") deleteEmptyReturnInvoice(action.dataset.id);
     if (action.dataset.action === "use-fasah-appointment") prepareTripFromFasahAppointment(action.dataset.id);
     if (action.dataset.action === "return") {
       const eir = action.closest(".archive-card")?.querySelector("[data-return-eir]")?.value || "";
@@ -6518,16 +6521,7 @@ function init() {
   $("#fasah-appointment-cancel").addEventListener("click", cancelFasahAppointmentPreview);
   $("#empty-return-pdf-form").addEventListener("submit", handleEmptyReturnPdfPreview);
   $("#empty-return-review-form").addEventListener("submit", handleEmptyReturnSave);
-  $("#empty-return-cancel-review").addEventListener("click", () => {
-    $("#empty-return-pdf-form").reset();
-    $("#empty-return-review-form").reset();
-    $("#empty-return-review-form").classList.add("hidden");
-    $("#empty-return-mismatch").classList.add("hidden");
-    $("#empty-return-pdf-message").classList.add("hidden");
-    emptyReturnPdfPreviewIdentity = "";
-    emptyReturnAutoCustomerId = "";
-    emptyReturnAutoDriverName = "";
-  });
+  $("#empty-return-cancel-review").addEventListener("click", cancelEmptyReturnReview);
   $("#empty-return-review-form").addEventListener("input", updateEmptyReturnMismatchNotice);
   $("#empty-return-review-form").addEventListener("change", event => {
     updateEmptyReturnMismatchNotice();
