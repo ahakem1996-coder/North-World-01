@@ -6281,7 +6281,28 @@ function openPrintableInvoice(invoiceId) {
   const supplier = state.supplierCompany;
   const supplierAddress = formatCompanyAddress(supplier);
   const trips = inv.trips || [];
-  const lineItems = inv.lineItems || [];
+  const savedLineItems = inv.lineItems || [];
+  const isEmptyReturnItem = item =>
+    item.unit === "فاتورة إعادة الفارغ" && String(item.description).includes("إعادة الفارغ");
+  const emptyReturnItems = savedLineItems.filter(isEmptyReturnItem);
+  const lineItems = savedLineItems.filter(item => !isEmptyReturnItem(item));
+  if (emptyReturnItems.length) {
+    const quantity = emptyReturnItems.reduce((sum, item) => sum + Number(item.quantity || 1), 0);
+    const amountCents = emptyReturnItems.reduce((sum, item) => sum + Math.round(Number(item.amount) * 100), 0);
+    const taxAmountCents = emptyReturnItems.reduce((sum, item) => sum + Math.round(Number(item.taxAmount) * 100), 0);
+    const totalAmountCents = emptyReturnItems.reduce((sum, item) => sum + Math.round(Number(item.totalAmount) * 100), 0);
+    lineItems.push({
+      description: "تكلفة فواتير إعادة الفارغ",
+      fromTo: "",
+      unit: "فاتورة إعادة الفارغ",
+      quantity,
+      unitPrice: quantity ? amountCents / 100 / quantity : 0,
+      amount: amountCents / 100,
+      taxRate: Number(emptyReturnItems[0].taxRate),
+      taxAmount: taxAmountCents / 100,
+      totalAmount: totalAmountCents / 100
+    });
+  }
   const taxRate = Number(inv.taxRate || 15);
   const tripRowsHtml = trips.flatMap(trip => {
     const tripTypeLabel = trip.tripType === "DOMESTIC" ? "نقل داخلي" : "نقل ميناء";
