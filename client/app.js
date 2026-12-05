@@ -1974,6 +1974,7 @@ const API_ERRORS = {
   invalid_trip_expense: "تحقق من مبلغ ونوع المصروف والرحلة.",
   invalid_domestic_trip_input: "تحقق من بيانات رحلة النقل خارج الميناء.",
   invalid_manual_invoice_input: "تحقق من بيانات الفاتورة اليدوية.",
+  invoice_number_exists: "رقم الفاتورة مسجل مسبقاً. أدخل رقماً مختلفاً أو اترك الحقل فارغاً لإنشاء رقم تلقائي.",
   invoice_amount_too_large: "إجمالي الفاتورة يتجاوز الحد المسموح به.",
   supplier_company_details_missing: "أكمل اسم الشركة والرقم الضريبي في معلومات الشركات لإنشاء رمز الفاتورة.",
   domestic_trip_unavailable: "لا يمكن تعديل أو حذف الرحلة بعد بدء تنفيذها أو إصدار فاتورة أو تسجيل مصروفات.",

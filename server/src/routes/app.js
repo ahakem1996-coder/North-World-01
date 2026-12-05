@@ -27,6 +27,7 @@ import { extractTransportDocumentReferencePdf } from "../utils/transport-documen
 import { calculateTripInvoiceAmounts } from "../utils/trip-invoice.js";
 import { normalizeSaudiMobilePhone } from "../utils/phone-number.js";
 import { hashPassword } from "../utils/password.js";
+import { nextInvoiceNumber } from "../utils/invoice-number.js";
 
 const router = Router();
 const tripStages = [
@@ -219,6 +220,31 @@ async function findDuplicateEmptyReturnAppointment(tx, appointmentReferenceNumbe
     },
     select: { id: true }
   });
+}
+
+async function reserveInvoiceNumber(tx, requestedNumber) {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('north-world-invoice-number'))`;
+  if (requestedNumber) {
+    const existing = await tx.invoice.findUnique({
+      where: { invoiceNumber: requestedNumber },
+      select: { id: true }
+    });
+    if (existing) {
+      throw Object.assign(new Error("invoice_number_exists"), {
+        statusCode: 409,
+        publicCode: "invoice_number_exists"
+      });
+    }
+    return requestedNumber;
+  }
+
+  const year = new Date().getFullYear();
+  const prefix = `INV-${year}-`;
+  const existingNumbers = await tx.invoice.findMany({
+    where: { invoiceNumber: { startsWith: prefix } },
+    select: { invoiceNumber: true }
+  });
+  return nextInvoiceNumber(existingNumbers.map(invoice => invoice.invoiceNumber), year);
 }
 
 function importFailure(code, statusCode = 400, details) {
@@ -2776,11 +2802,7 @@ router.post("/invoices/manual", requireAdmin, async (req, res) => {
       create: { name: parsed.data.customerName },
       update: {}
     });
-    let invoiceNumber = parsed.data.customInvoiceNumber;
-    if (!invoiceNumber) {
-      const count = await tx.invoice.count();
-      invoiceNumber = `INV-${new Date().getFullYear()}-${String(count + 1).padStart(4, "0")}`;
-    }
+    const invoiceNumber = await reserveInvoiceNumber(tx, parsed.data.customInvoiceNumber);
 
     const created = await tx.invoice.create({
       data: {
@@ -2954,12 +2976,7 @@ router.post("/invoices", requireAdmin, async (req, res) => {
       });
     }
 
-    let invoiceNumber = parsed.data.customInvoiceNumber;
-    if (!invoiceNumber) {
-      const count = await tx.invoice.count();
-      const year = new Date().getFullYear();
-      invoiceNumber = `INV-${year}-${String(count + 1).padStart(4, "0")}`;
-    }
+    const invoiceNumber = await reserveInvoiceNumber(tx, parsed.data.customInvoiceNumber);
 
     const created = await tx.invoice.create({
       data: {
