@@ -354,6 +354,7 @@ model Invoice {
   updatedAt     DateTime      @updatedAt
   trips         Trip[]
   lineItems     InvoiceLineItem[]
+  emptyReturnInvoices EmptyReturnInvoice[]
 
   @@index([customerId, issueDate])
   @@index([status])
@@ -474,6 +475,7 @@ model EmptyReturnInvoice {
   appointmentDriverName         String?
   appointmentDriverMobileNumber String?
   invoiceNumber                String
+  invoiceId                    String?
   internalInvoiceNumber        String?
   invoiceAppointmentReference  String?
   paymentDate                  DateTime?             @db.Date
@@ -487,6 +489,7 @@ model EmptyReturnInvoice {
   createdAt                    DateTime              @default(now())
   updatedAt                    DateTime              @updatedAt
   customer                     Customer?             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  invoice                      Invoice?              @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   trip                         Trip?                 @relation(fields: [tripId], references: [id], onDelete: SetNull)
   attachments                  OperationAttachment[]
 
@@ -495,6 +498,7 @@ model EmptyReturnInvoice {
   @@index([invoiceContainerNumber])
   @@index([customerId])
   @@index([tripId, createdAt])
+  @@index([invoiceId])
 }
 
 model OperationAttachment {

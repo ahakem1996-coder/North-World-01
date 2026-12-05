@@ -556,6 +556,18 @@
                   </table>
                 </div>
                 <p class="search-hint">تُدرج تكلفة فاتورة المورد قبل الضريبة كبند في فاتورة العميل، ثم تُحسب ضريبة العميل.</p>
+                <section id="invoice-empty-return-section" class="panel hidden">
+                  <div class="panel-heading">
+                    <div><h3>فواتير إعادة الفارغ غير المرتبطة برحلات</h3><p id="empty-return-invoice-selection-status">حدد الفواتير المطلوب إضافتها إلى فاتورة العميل.</p></div>
+                    <button id="invoice-select-all-empty-returns" class="button button-light" type="button">تحديد الكل</button>
+                  </div>
+                  <div class="table-scroll">
+                    <table>
+                      <thead><tr><th><input id="invoice-master-empty-return-checkbox" type="checkbox"></th><th>مرجع الموعد</th><th>رقم الفاتورة</th><th>رقم الحاوية</th><th>التكلفة قبل الضريبة (ريال)</th></tr></thead>
+                      <tbody id="invoice-empty-return-rows"><tr><td colspan="5" class="empty-cell">لا توجد فواتير إعادة فارغ غير مفوترة.</td></tr></tbody>
+                    </table>
+                  </div>
+                </section>
               </div>
 
               <div id="invoice-manual-mode" class="wizard-trips-section hidden">

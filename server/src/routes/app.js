@@ -211,6 +211,16 @@ function normalizedContainerNumber(value) {
   return String(value || "").replace(/\s+/g, "").toUpperCase();
 }
 
+async function findDuplicateEmptyReturnAppointment(tx, appointmentReferenceNumber, excludeId) {
+  return tx.emptyReturnInvoice.findFirst({
+    where: {
+      appointmentReferenceNumber: { equals: appointmentReferenceNumber.trim(), mode: "insensitive" },
+      ...(excludeId ? { id: { not: excludeId } } : {})
+    },
+    select: { id: true }
+  });
+}
+
 function importFailure(code, statusCode = 400, details) {
   return Object.assign(new Error(code), { publicCode: code, statusCode, details });
 }
@@ -408,7 +418,8 @@ function mapEmptyReturnInvoice(invoice) {
     invoiceTaxAmount: invoice.invoiceTaxAmount.toString(),
     invoiceTotalAmount: invoice.invoiceTotalAmount.toString(),
     tripId: invoice.tripId || "",
-    tripInvoiceNumber: invoice.trip?.invoice?.invoiceNumber || "",
+    invoiceId: invoice.invoiceId || "",
+    tripInvoiceNumber: invoice.invoice?.invoiceNumber || invoice.trip?.invoice?.invoiceNumber || "",
     tripCustomerName: invoice.trip?.customer?.name || "",
     attachments: (invoice.attachments || []).map(attachmentMetadata),
     createdAt: invoice.createdAt.toISOString()
@@ -637,6 +648,7 @@ async function getAppState(req) {
       include: {
         attachments: { select: attachmentMetadataSelect },
         customer: { select: { id: true, name: true } },
+        invoice: { select: { invoiceNumber: true } },
         trip: { include: { invoice: { select: { invoiceNumber: true } }, customer: { select: { name: true } } } }
       },
       orderBy: { createdAt: "desc" }
@@ -2390,6 +2402,12 @@ router.post("/empty-return-invoices", requireAdmin, async (req, res) => {
   }
 
   const invoice = await prisma.$transaction(async tx => {
+      if (await findDuplicateEmptyReturnAppointment(tx, parsed.data.appointmentReferenceNumber)) {
+        throw Object.assign(new Error("duplicate_appointment_reference"), {
+          statusCode: 409,
+          publicCode: "duplicate_appointment_reference"
+        });
+      }
       const customer = await tx.customer.findUnique({
         where: { id: parsed.data.customerId },
         select: { id: true, name: true }
@@ -2497,6 +2515,12 @@ router.patch("/empty-return-invoices/:id/link", requireAdmin, async (req, res) =
     if (!current) {
       throw Object.assign(new Error("record_not_found"), { statusCode: 404, publicCode: "record_not_found" });
     }
+    if (current.invoiceId) {
+      throw Object.assign(new Error("empty_return_invoice_unavailable"), {
+        statusCode: 409,
+        publicCode: "empty_return_invoice_unavailable"
+      });
+    }
     let trip = null;
     if (input.data.tripId) {
       trip = await tx.trip.findUnique({
@@ -2578,10 +2602,22 @@ router.patch("/empty-return-invoices/:id", requireAdmin, async (req, res) => {
     if (!current) {
       throw Object.assign(new Error("record_not_found"), { statusCode: 404, publicCode: "record_not_found" });
     }
+    if (current.invoiceId) {
+      throw Object.assign(new Error("empty_return_invoice_unavailable"), {
+        statusCode: 409,
+        publicCode: "empty_return_invoice_unavailable"
+      });
+    }
     if (current.trip && (current.trip.invoiceId || current.trip.billingStatus !== "UNBILLED")) {
       throw Object.assign(new Error("empty_return_invoice_unavailable"), {
         statusCode: 409,
         publicCode: "empty_return_invoice_unavailable"
+      });
+    }
+    if (await findDuplicateEmptyReturnAppointment(tx, parsed.data.appointmentReferenceNumber, current.id)) {
+      throw Object.assign(new Error("duplicate_appointment_reference"), {
+        statusCode: 409,
+        publicCode: "duplicate_appointment_reference"
       });
     }
     if (Math.round(Number(parsed.data.invoiceCostAmount) * 100) !==
@@ -2675,6 +2711,12 @@ router.delete("/empty-return-invoices/:id", requireAdmin, async (req, res) => {
     });
     if (!invoice) {
       throw Object.assign(new Error("record_not_found"), { statusCode: 404, publicCode: "record_not_found" });
+    }
+    if (invoice.invoiceId) {
+      throw Object.assign(new Error("empty_return_invoice_unavailable"), {
+        statusCode: 409,
+        publicCode: "empty_return_invoice_unavailable"
+      });
     }
     if (invoice.trip && (invoice.trip.invoiceId || invoice.trip.billingStatus !== "UNBILLED")) {
       throw Object.assign(new Error("empty_return_invoice_unavailable"), {
@@ -2785,7 +2827,10 @@ router.post("/invoices/manual", requireAdmin, async (req, res) => {
 router.post("/invoices", requireAdmin, async (req, res) => {
   const schema = z.object({
     customerName: z.string().trim().min(1).max(160),
-    tripIds: z.array(z.string().min(1)).min(1),
+    tripIds: z.array(z.string().min(1)).max(500).optional().default([])
+      .refine(tripIds => new Set(tripIds).size === tripIds.length),
+    emptyReturnInvoiceIds: z.array(z.string().min(1)).max(500).optional().default([])
+      .refine(ids => new Set(ids).size === ids.length),
     emptyReturnInvoices: z.array(z.object({
       tripId: z.string().min(1),
       invoiceNumber: z.string().trim().max(80).optional().default(""),
@@ -2797,6 +2842,9 @@ router.post("/invoices", requireAdmin, async (req, res) => {
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "invalid_invoice_input" });
+  if (!parsed.data.tripIds.length && !parsed.data.emptyReturnInvoiceIds.length) {
+    return res.status(400).json({ error: "invalid_invoice_input" });
+  }
   const selectedTripIds = new Set(parsed.data.tripIds);
   const emptyReturnInvoiceTripIds = parsed.data.emptyReturnInvoices.map(invoice => invoice.tripId);
   if (emptyReturnInvoiceTripIds.some(id => !selectedTripIds.has(id)) ||
@@ -2824,8 +2872,24 @@ router.post("/invoices", requireAdmin, async (req, res) => {
       }
     });
 
-    if (trips.length === 0) {
+    if (parsed.data.tripIds.length && trips.length !== parsed.data.tripIds.length) {
       throw Object.assign(new Error("no_eligible_trips"), { statusCode: 400, publicCode: "no_eligible_trips" });
+    }
+    const standaloneEmptyReturnInvoices = parsed.data.emptyReturnInvoiceIds.length
+      ? await tx.emptyReturnInvoice.findMany({
+        where: {
+          id: { in: parsed.data.emptyReturnInvoiceIds },
+          customerId: customer.id,
+          tripId: null,
+          invoiceId: null
+        }
+      })
+      : [];
+    if (standaloneEmptyReturnInvoices.length !== parsed.data.emptyReturnInvoiceIds.length) {
+      throw Object.assign(new Error("empty_return_invoice_unavailable"), {
+        statusCode: 409,
+        publicCode: "empty_return_invoice_unavailable"
+      });
     }
     const eligibleTripIds = new Set(trips.map(trip => trip.id));
     const tripsById = new Map(trips.map(trip => [trip.id, trip]));
@@ -2842,7 +2906,7 @@ router.post("/invoices", requireAdmin, async (req, res) => {
     }
 
     const registeredEmptyReturnInvoices = await tx.emptyReturnInvoice.findMany({
-      where: { tripId: { in: trips.map(trip => trip.id) } }
+      where: { tripId: { in: trips.map(trip => trip.id) }, invoiceId: null }
     });
     if (registeredEmptyReturnInvoices.some(invoice =>
       normalizedContainerNumber(invoice.invoiceContainerNumber) !==
@@ -2866,6 +2930,11 @@ router.post("/invoices", requireAdmin, async (req, res) => {
       ...registeredEmptyReturnInvoices.map(invoice => ({
         tripId: invoice.tripId,
         invoiceNumber: invoice.invoiceNumber,
+        amount: invoice.invoiceSubtotal.toString()
+      })),
+      ...standaloneEmptyReturnInvoices.map(invoice => ({
+        invoiceNumber: invoice.invoiceNumber,
+        containerNumber: invoice.invoiceContainerNumber,
         amount: invoice.invoiceSubtotal.toString()
       }))
     ];
@@ -2902,9 +2971,7 @@ router.post("/invoices", requireAdmin, async (req, res) => {
         taxAmount,
         totalAmount,
         notes: parsed.data.notes || null,
-        trips: {
-          connect: trips.map(t => ({ id: t.id }))
-        },
+        ...(trips.length ? { trips: { connect: trips.map(t => ({ id: t.id })) } } : {}),
         ...(clearanceLineItems.length || emptyReturnLineItems.length ? {
           lineItems: { create: [...clearanceLineItems, ...emptyReturnLineItems] }
         } : {})
@@ -2916,13 +2983,31 @@ router.post("/invoices", requireAdmin, async (req, res) => {
       }
     });
 
-    await tx.trip.updateMany({
-      where: { id: { in: trips.map(t => t.id) } },
-      data: {
-        billingStatus: "INVOICED",
-        invoiceId: created.id
+    if (trips.length) {
+      await tx.trip.updateMany({
+        where: { id: { in: trips.map(t => t.id) } },
+        data: {
+          billingStatus: "INVOICED",
+          invoiceId: created.id
+        }
+      });
+    }
+    const emptyReturnInvoiceIds = [
+      ...registeredEmptyReturnInvoices.map(invoice => invoice.id),
+      ...standaloneEmptyReturnInvoices.map(invoice => invoice.id)
+    ];
+    if (emptyReturnInvoiceIds.length) {
+      const billedEmptyReturns = await tx.emptyReturnInvoice.updateMany({
+        where: { id: { in: emptyReturnInvoiceIds }, invoiceId: null },
+        data: { invoiceId: created.id }
+      });
+      if (billedEmptyReturns.count !== emptyReturnInvoiceIds.length) {
+        throw Object.assign(new Error("empty_return_invoice_unavailable"), {
+          statusCode: 409,
+          publicCode: "empty_return_invoice_unavailable"
+        });
       }
-    });
+    }
 
     await writeAudit(tx, req, "invoice.created", "Invoice", created.id, {
       invoiceNumber,
@@ -3018,6 +3103,10 @@ router.patch("/invoices/:id/status", requireAdmin, async (req, res) => {
       await tx.trip.updateMany({
         where: { invoiceId: inv.id },
         data: { billingStatus: "UNBILLED", invoiceId: null }
+      });
+      await tx.emptyReturnInvoice.updateMany({
+        where: { invoiceId: inv.id },
+        data: { invoiceId: null }
       });
     } else if (newStatus === "ISSUED" || newStatus === "DRAFT") {
       await tx.trip.updateMany({

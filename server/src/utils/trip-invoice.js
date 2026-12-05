@@ -39,8 +39,8 @@ export function calculateTripInvoiceAmounts(trips, taxRate, emptyReturnInvoices 
 
   const tripsById = new Map(trips.map(trip => [trip.id, trip]));
   for (const invoice of emptyReturnInvoices) {
-    const trip = tripsById.get(invoice.tripId);
-    if (!trip) throw new Error("empty_return_invoice_trip_not_found");
+    const trip = invoice.tripId ? tripsById.get(invoice.tripId) : null;
+    if (invoice.tripId && !trip) throw new Error("empty_return_invoice_trip_not_found");
 
     const amountCents = amountToCents(invoice.amount);
     const invoiceTaxCents = taxForCents(amountCents, taxRate);
@@ -49,7 +49,7 @@ export function calculateTripInvoiceAmounts(trips, taxRate, emptyReturnInvoices 
     taxAmountCents += invoiceTaxCents;
     emptyReturnLineItems.push({
       description: `تكلفة فاتورة إعادة الفارغ${invoiceReference ? ` - رقم ${invoiceReference}` : ""}`,
-      fromTo: trip.container?.containerNumber || null,
+      fromTo: trip?.container?.containerNumber || invoice.containerNumber || null,
       unit: "فاتورة إعادة الفارغ",
       quantity: 1,
       unitPrice: amountCents / 100,

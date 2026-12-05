@@ -83,6 +83,19 @@ test("multiple empty return invoices retain separate tax rounding", () => {
   assert.equal(result.emptyReturnLineItems.length, 2);
 });
 
+test("trip invoices can include an unlinked empty-return invoice", () => {
+  const result = calculateTripInvoiceAmounts([], 15, [{
+    invoiceNumber: "EMPTY-ONLY",
+    containerNumber: "TIIU 8838355",
+    amount: "37.00"
+  }]);
+
+  assert.equal(result.subtotal, 37);
+  assert.equal(result.taxAmount, 5.55);
+  assert.equal(result.totalAmount, 42.55);
+  assert.equal(result.emptyReturnLineItems[0].fromTo, "TIIU 8838355");
+});
+
 test("trip invoice rejects an empty return invoice that is not linked to a selected trip", () => {
   assert.throws(() => calculateTripInvoiceAmounts([{
     id: "trip-1",

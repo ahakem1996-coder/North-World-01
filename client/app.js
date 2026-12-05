@@ -83,6 +83,12 @@ const TRANSLATIONS = Object.freeze({
   "تم تحديث ربط الرحلة.": "Trip link updated.",
   "تعذر العثور على سجل إعادة الفارغ.": "Could not find the empty return record.",
   "لا يمكن تعديل أو حذف فاتورة إعادة الفارغ بعد فوترة الرحلة.": "An empty-return invoice cannot be edited or deleted after its trip has been invoiced.",
+  "فواتير إعادة الفارغ غير المرتبطة برحلات": "Empty-return invoices not linked to trips",
+  "حدد الفواتير المطلوب إضافتها إلى فاتورة العميل.": "Select the invoices to include on the customer invoice.",
+  "لا توجد فواتير إعادة فارغ غير مفوترة.": "There are no unbilled empty-return invoices.",
+  "لا توجد رحلات غير مفوترة لهذه الشركة": "This company has no unbilled trips",
+  "يوجد فواتير إعادة فارغ غير مرتبطة؛ حدد الفواتير لإصدارها": "Unlinked empty-return invoices are available; select them to issue an invoice",
+  "حدد رحلة أو فاتورة إعادة فارغ واحدة على الأقل لإصدار الفاتورة.": "Select at least one trip or empty-return invoice to issue the invoice.",
   "تم تحديث فاتورة إعادة الفارغ.": "Empty-return invoice updated.",
   "هل تريد حذف فاتورة إعادة الفارغ رقم ": "Delete empty-return invoice number ",
   "تم حذف فاتورة إعادة الفارغ ومرفقاتها.": "Empty-return invoice and its attachments deleted.",
@@ -1985,7 +1991,8 @@ const API_ERRORS = {
   empty_return_invoice_customer_not_found: "اختر شركة مسجلة من شاشة معلومات الشركات.",
   empty_return_invoice_customer_mismatch: "الشركة المختارة لا تطابق الشركة المرتبطة بالرحلة.",
   empty_return_invoice_trip_mismatch: "حاوية الرحلة لا تطابق حاوية الفاتورة، أو أن الرحلة غير متاحة للربط.",
-  empty_return_invoice_unavailable: "لا يمكن تعديل أو حذف فاتورة إعادة الفارغ بعد فوترة الرحلة.",
+  empty_return_invoice_unavailable: "فاتورة إعادة الفارغ غير متاحة للتعديل أو الفوترة مرة أخرى.",
+  duplicate_appointment_reference: "رقم مرجع الموعد مسجل مسبقاً، لا يمكن حفظه مرة أخرى.",
   empty_return_invoice_already_registered: "توجد فاتورة إعادة فارغ مسجلة لهذه الرحلة؛ لن تُضاف الفاتورة اليدوية لتجنب التكرار.",
   invalid_transport_document_pdf: "تعذر قراءة ملف PDF لمستند النقل.",
   transport_document_pdf_text_unavailable: "لا يحتوي PDF على نص قابل للقراءة. قد يكون ممسوحاً ضوئياً.",
@@ -5859,17 +5866,21 @@ function renderUnbilledTripsForCustomer(customerName) {
   if (!customerName) {
     tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">${translateText("يرجى اختيار شركة من القائمة أعلاه")}</td></tr>`;
     if (statusElem) statusElem.textContent = translateText("اختر شركة أعلاه لعرض عملياتها غير المفوترة");
+    renderUnbilledEmptyReturnInvoices("");
     calculateInvoiceWizardTotals();
     return;
   }
 
+  const standaloneInvoices = renderUnbilledEmptyReturnInvoices(customerName);
   const unbilledTrips = state.docs.filter(doc =>
     doc.customerName === customerName && doc.billingStatus === "UNBILLED" && !doc.cancelledAt
   );
 
   if (unbilledTrips.length === 0) {
     tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">${translateText("لا توجد رحلات غير مفوترة لهذه الشركة")}</td></tr>`;
-    if (statusElem) statusElem.textContent = translateText("لا توجد عمليات بانتظار الفوترة");
+    if (statusElem) statusElem.textContent = standaloneInvoices.length
+      ? translateText("يوجد فواتير إعادة فارغ غير مرتبطة؛ حدد الفواتير لإصدارها")
+      : translateText("لا توجد عمليات بانتظار الفوترة");
     calculateInvoiceWizardTotals();
     return;
   }
@@ -5919,6 +5930,31 @@ function renderUnbilledTripsForCustomer(customerName) {
   calculateInvoiceWizardTotals();
 }
 
+function renderUnbilledEmptyReturnInvoices(customerName) {
+  const section = $("#invoice-empty-return-section");
+  const tbody = $("#invoice-empty-return-rows");
+  const customerId = state.customers.find(customer => customer.name === customerName)?.id;
+  const invoices = customerName
+    ? (state.emptyReturnInvoices || []).filter(invoice =>
+      !invoice.tripId &&
+      !invoice.invoiceId &&
+      (invoice.customerId === customerId || invoice.customerName === customerName)
+    )
+    : [];
+  section.classList.toggle("hidden", invoices.length === 0);
+  tbody.innerHTML = invoices.length ? invoices.map(invoice => `
+    <tr>
+      <td><input type="checkbox" class="standalone-empty-return-check" value="${escapeHtml(invoice.id)}" data-amount="${Math.round(Number(invoice.invoiceSubtotal || 0) * 100)}" checked></td>
+      <td>${escapeHtml(invoice.appointmentReferenceNumber || "—")}</td>
+      <td>${escapeHtml(invoice.invoiceNumber || "—")}</td>
+      <td>${escapeHtml(invoice.invoiceContainerNumber || "—")}</td>
+      <td>${formatCurrency(invoice.invoiceSubtotal)}</td>
+    </tr>
+  `).join("") : `<tr><td colspan="5" class="empty-cell">${translateText("لا توجد فواتير إعادة فارغ غير مفوترة.")}</td></tr>`;
+  $("#empty-return-invoice-selection-status").textContent = `${invoices.length} ${translateText("فواتير إعادة فارغ غير مفوترة")}`;
+  return invoices;
+}
+
 function emptyReturnInvoiceCostCents(checkbox) {
   if (Number(checkbox.dataset.emptyReturnInvoiceCount || 0) > 0) {
     return Number(checkbox.dataset.emptyReturnInvoiceCostCents || 0);
@@ -5939,13 +5975,16 @@ function emptyReturnInvoiceTaxCents(checkbox, taxRate) {
 function calculateInvoiceWizardTotals() {
   const isManual = invoiceWizardMode === "manual";
   const checkedTrips = $$(".trip-invoice-check:checked", $("#invoice-unbilled-rows"));
-  const itemCount = isManual ? manualInvoiceItems.length : checkedTrips.length;
+  const checkedStandaloneInvoices = $$(".standalone-empty-return-check:checked", $("#invoice-empty-return-rows"));
+  const standaloneSubtotalCents = checkedStandaloneInvoices.reduce((sum, checkbox) =>
+    sum + Number(checkbox.dataset.amount || 0), 0);
+  const itemCount = isManual ? manualInvoiceItems.length : checkedTrips.length + checkedStandaloneInvoices.length;
   const subtotalCents = isManual
     ? manualInvoiceItems.reduce((sum, item) => sum + Math.round(Number(item.amount) * 100), 0)
     : checkedTrips.reduce((sum, checkbox) =>
       sum + Math.round(Number(checkbox.dataset.rate || 0) * 100) +
         Math.round(Number(checkbox.dataset.clearanceCost || 0) * 100) +
-        emptyReturnInvoiceCostCents(checkbox), 0);
+        emptyReturnInvoiceCostCents(checkbox), 0) + standaloneSubtotalCents;
   const subtotal = subtotalCents / 100;
   const taxRateValue = $("#invoice-wizard-tax-rate")?.value.trim();
   const taxRate = taxRateValue === "" ? 15 : Number(taxRateValue);
@@ -5959,7 +5998,8 @@ function calculateInvoiceWizardTotals() {
       return sum + Math.round(freightCents * taxRate / 100) +
         Math.round(clearanceCents * taxRate / 100) +
         emptyReturnInvoiceTaxCents(checkbox, taxRate);
-    }, 0);
+    }, 0) + checkedStandaloneInvoices.reduce((sum, checkbox) =>
+      sum + Math.round(Number(checkbox.dataset.amount || 0) * taxRate / 100), 0);
   const taxAmount = taxAmountCents / 100;
   const total = (subtotalCents + taxAmountCents) / 100;
 
@@ -6059,7 +6099,11 @@ async function handleGenerateInvoice() {
   if (!customerName) return showToast("اختر الشركة أولاً.", true);
 
   const selectedTrips = $$(".trip-invoice-check:checked", $("#invoice-unbilled-rows")).map(cb => cb.value);
-  if (selectedTrips.length === 0) return showToast("حدد على الأقل رحلة واحدة لإصدار الفاتورة.", true);
+  const selectedEmptyReturnInvoiceIds = $$(".standalone-empty-return-check:checked", $("#invoice-empty-return-rows"))
+    .map(checkbox => checkbox.value);
+  if (selectedTrips.length === 0 && selectedEmptyReturnInvoiceIds.length === 0) {
+    return showToast("حدد رحلة أو فاتورة إعادة فارغ واحدة على الأقل لإصدار الفاتورة.", true);
+  }
   const selectedCheckboxes = $$(".trip-invoice-check:checked", $("#invoice-unbilled-rows"));
   const emptyReturnInvoices = [];
   for (const checkbox of selectedCheckboxes) {
@@ -6090,6 +6134,7 @@ async function handleGenerateInvoice() {
       body: {
         customerName,
         tripIds: selectedTrips,
+        emptyReturnInvoiceIds: selectedEmptyReturnInvoiceIds,
         emptyReturnInvoices,
         taxRate,
         notes,
@@ -6757,6 +6802,20 @@ function init() {
     if (event.target.matches(".empty-return-invoice-amount")) {
       calculateInvoiceWizardTotals();
     }
+  });
+  $("#invoice-select-all-empty-returns")?.addEventListener("click", () => {
+    const checks = $$(".standalone-empty-return-check", $("#invoice-empty-return-rows"));
+    const allChecked = checks.length > 0 && checks.every(checkbox => checkbox.checked);
+    checks.forEach(checkbox => checkbox.checked = !allChecked);
+    calculateInvoiceWizardTotals();
+  });
+  $("#invoice-master-empty-return-checkbox")?.addEventListener("change", event => {
+    $$(".standalone-empty-return-check", $("#invoice-empty-return-rows"))
+      .forEach(checkbox => checkbox.checked = event.target.checked);
+    calculateInvoiceWizardTotals();
+  });
+  $("#invoice-empty-return-rows")?.addEventListener("change", event => {
+    if (event.target.matches(".standalone-empty-return-check")) calculateInvoiceWizardTotals();
   });
   $("#generate-invoice-button")?.addEventListener("click", handleGenerateSelectedInvoice);
   $("#invoice-search")?.addEventListener("input", event => renderInvoices(event.target.value));
