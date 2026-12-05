@@ -5941,6 +5941,11 @@ function renderUnbilledEmptyReturnInvoices(customerName) {
       (invoice.customerId === customerId || invoice.customerName === customerName)
     )
     : [];
+  const masterCheckbox = $("#invoice-master-empty-return-checkbox");
+  if (masterCheckbox) {
+    masterCheckbox.checked = invoices.length > 0;
+    masterCheckbox.indeterminate = false;
+  }
   section.classList.toggle("hidden", invoices.length === 0);
   tbody.innerHTML = invoices.length ? invoices.map(invoice => `
     <tr>
@@ -6807,15 +6812,29 @@ function init() {
     const checks = $$(".standalone-empty-return-check", $("#invoice-empty-return-rows"));
     const allChecked = checks.length > 0 && checks.every(checkbox => checkbox.checked);
     checks.forEach(checkbox => checkbox.checked = !allChecked);
+    const master = $("#invoice-master-empty-return-checkbox");
+    if (master) {
+      master.checked = !allChecked;
+      master.indeterminate = false;
+    }
     calculateInvoiceWizardTotals();
   });
   $("#invoice-master-empty-return-checkbox")?.addEventListener("change", event => {
     $$(".standalone-empty-return-check", $("#invoice-empty-return-rows"))
       .forEach(checkbox => checkbox.checked = event.target.checked);
+    event.target.indeterminate = false;
     calculateInvoiceWizardTotals();
   });
   $("#invoice-empty-return-rows")?.addEventListener("change", event => {
-    if (event.target.matches(".standalone-empty-return-check")) calculateInvoiceWizardTotals();
+    if (!event.target.matches(".standalone-empty-return-check")) return;
+    const checks = $$(".standalone-empty-return-check", $("#invoice-empty-return-rows"));
+    const selectedCount = checks.filter(checkbox => checkbox.checked).length;
+    const master = $("#invoice-master-empty-return-checkbox");
+    if (master) {
+      master.checked = checks.length > 0 && selectedCount === checks.length;
+      master.indeterminate = selectedCount > 0 && selectedCount < checks.length;
+    }
+    calculateInvoiceWizardTotals();
   });
   $("#generate-invoice-button")?.addEventListener("click", handleGenerateSelectedInvoice);
   $("#invoice-search")?.addEventListener("input", event => renderInvoices(event.target.value));
