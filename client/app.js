@@ -456,6 +456,7 @@ const TRANSLATIONS = Object.freeze({
   "حفظ الموعد وملف PDF": "Save Appointment and PDF",
   "إلغاء": "Cancel",
   "استعادة": "Restore",
+  "إعادة إلى صادرة": "Return to issued",
   "سجل مواعيد فسح المرفوعة": "Uploaded Fasah Appointments",
   "تفاصيل الحجز والمركبة والسائق ومعلومات الدخول والخروج.": "Booking, vehicle, driver, entry, and exit details.",
   "تم استخراج البيانات؛ راجعها ثم احفظ السجل.": "Data extracted. Review it and save the record.",
@@ -5792,6 +5793,9 @@ function renderInvoices(query = "") {
       ${inv.status === "CANCELLED" ? `
         <button class="button button-green button-small" data-action="invoice-restore" data-id="${escapeHtml(inv.id)}">${translateText("استعادة")}</button>
       ` : ""}
+      ${inv.status === "PAID" ? `
+        <button class="button button-green button-small" data-action="invoice-return-to-issued" data-id="${escapeHtml(inv.id)}">${translateText("إعادة إلى صادرة")}</button>
+      ` : ""}
     `;
 
     return `
@@ -5830,10 +5834,6 @@ async function deleteInvoice(id) {
 async function restoreInvoice(id) {
   const invoice = (state.invoices || []).find(item => item.id === id);
   if (!invoice || invoice.status !== "CANCELLED") return;
-  const confirmation = language === "en"
-    ? `Restore invoice ${invoice.invoiceNumber} to issued status?`
-    : `هل تريد استعادة الفاتورة ${invoice.invoiceNumber} إلى حالة «صادرة»؟`;
-  if (!window.confirm(confirmation)) return;
   await updateInvoiceStatus(id, "ISSUED");
 }
 
@@ -6386,12 +6386,6 @@ function openPrintableInvoice(invoiceId) {
     </div>
 
     <table class="inv-table">
-      <colgroup>
-        <col class="inv-col-index"><col class="inv-col-description"><col class="inv-col-route">
-        <col class="inv-col-unit"><col class="inv-col-quantity"><col class="inv-col-price">
-        <col class="inv-col-subtotal"><col class="inv-col-tax-rate"><col class="inv-col-tax-amount">
-        <col class="inv-col-total">
-      </colgroup>
       <thead>
         <tr>
           <th style="text-align: center;">#</th>
@@ -6478,6 +6472,25 @@ function openPrintableInvoice(invoiceId) {
 }
 
 async function updateInvoiceStatus(invoiceId, newStatus) {
+  const invoice = (state.invoices || []).find(item => item.id === invoiceId);
+  if (!invoice) return showToast("تعذر العثور على الفاتورة.", true);
+  const confirmation = language === "en"
+    ? newStatus === "PAID"
+      ? `Confirm recording invoice ${invoice.invoiceNumber} as paid?`
+      : newStatus === "CANCELLED"
+        ? `Cancel invoice ${invoice.invoiceNumber}? Its linked trips and empty-return invoices will become unbilled.`
+        : invoice.status === "PAID"
+          ? `Return invoice ${invoice.invoiceNumber} to issued status? This only reverses the payment status recorded here; it does not reverse a bank transfer.`
+          : `Restore invoice ${invoice.invoiceNumber} to issued status?`
+    : newStatus === "PAID"
+      ? `هل تؤكد تسجيل الفاتورة ${invoice.invoiceNumber} كمسددة؟`
+      : newStatus === "CANCELLED"
+        ? `هل تريد إلغاء الفاتورة ${invoice.invoiceNumber}؟ ستعود الرحلات وفواتير إعادة الفارغ المرتبطة إلى غير مفوترة.`
+        : invoice.status === "PAID"
+          ? `هل تريد إعادة الفاتورة ${invoice.invoiceNumber} إلى صادرة؟ سيُلغى تسجيل السداد في النظام فقط، ولن يتأثر أي تحويل بنكي.`
+          : `هل تريد استعادة الفاتورة ${invoice.invoiceNumber} إلى حالة صادرة؟`;
+  if (!window.confirm(confirmation)) return;
+
   try {
     await apiRequest(`/api/invoices/${encodeURIComponent(invoiceId)}/status`, {
       method: "PATCH",
@@ -6605,6 +6618,7 @@ function init() {
     if (action.dataset.action === "invoice-cancel") updateInvoiceStatus(action.dataset.id, "CANCELLED");
     if (action.dataset.action === "invoice-delete") deleteInvoice(action.dataset.id);
     if (action.dataset.action === "invoice-restore") restoreInvoice(action.dataset.id);
+    if (action.dataset.action === "invoice-return-to-issued") updateInvoiceStatus(action.dataset.id, "ISSUED");
   });
   $("#new-transport-dialog").addEventListener("close", () => {
     if (newTransportDialogReturnFocus?.isConnected) newTransportDialogReturnFocus.focus();

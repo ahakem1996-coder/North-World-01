@@ -3155,6 +3155,11 @@ router.patch("/invoices/:id/status", requireAdmin, async (req, res) => {
         invoiceNumber: inv.invoiceNumber
       });
     }
+    if (inv.status === "PAID" && newStatus === "ISSUED") {
+      await writeAudit(tx, req, "invoice.payment_reversed", "Invoice", inv.id, {
+        invoiceNumber: inv.invoiceNumber
+      });
+    }
 
     return invUpdated;
   });

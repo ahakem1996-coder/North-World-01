@@ -876,7 +876,8 @@ html[dir="ltr"] .invoice-summary-card {
 }
 
 .inv-table {
-  table-layout: fixed;
+  width: 100%;
+  table-layout: auto;
   direction: rtl;
   font-size: 11px;
 }
@@ -885,7 +886,8 @@ html[dir="ltr"] .invoice-summary-card {
 .inv-table td {
   border: 1px solid #94a3b8;
   vertical-align: middle;
-  word-break: break-word;
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 .inv-table th {
@@ -898,17 +900,6 @@ html[dir="ltr"] .invoice-summary-card {
 .inv-table td {
   padding: 8px 6px;
 }
-
-.inv-col-index { width: 3%; }
-.inv-col-description { width: 16%; }
-.inv-col-route { width: 16%; }
-.inv-col-unit { width: 6%; }
-.inv-col-quantity { width: 5%; }
-.inv-col-price { width: 10%; }
-.inv-col-subtotal { width: 13%; }
-.inv-col-tax-rate { width: 6%; }
-.inv-col-tax-amount { width: 12%; }
-.inv-col-total { width: 13%; }
 
 .inv-table .inv-number {
   text-align: center;
@@ -1343,7 +1334,7 @@ html[dir="ltr"] .inv-table th {
   }
   .inv-table {
     width: 100%;
-    table-layout: fixed;
+    table-layout: auto;
     margin-bottom: 5mm;
     font-size: 11.5px;
   }
